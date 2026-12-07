@@ -345,8 +345,8 @@ def test_assessment_page_endpoints_match_the_taipy_page(client, temp_tables):
     from reports.tables import assessment_tables
 
     params = client.get(f"{V1}/assessment/parameters").json()
-    assert [p["label"] for p in params] == ENVELOPE_PARAMETERS
-    assert {p["label"] for p in params if p["default"]} == set(DEFAULT_ENVELOPE)
+    assert [p["label"] for p in params] == [s.result_label(k) for k in ENVELOPE_PARAMETERS]
+    assert {p["label"] for p in params if p["default"]} == {s.result_label(k) for k in DEFAULT_ENVELOPE}
 
     d = client.get(f"{V1}/assessment/vessel-defaults/{REACTOR}").json()
     assert d["corr_sources"][0]["code"] == "Literature" and d["N_rpm"] > 0

@@ -147,7 +147,7 @@ describe("buildRequest", () => {
     if (!("request" in r)) throw new Error(r.error);
     expect(r.request.solids).toBeNull();
     expect(r.request.feed).toBeNull();
-    expect(r.request.gas).toEqual({ present: false, v_s_m_s: 0, coalescing: true });
+    expect(r.request.gas).toEqual({ present: false, v_s_m_s: 0, coalescing: true, self_aspirating: false, C_star_mol_L: 0 });
     expect(r.request.heat).toEqual({ T_process_C: 25, T_coolant_C: 15, htm: null, v_jacket_m_s: 1, d_hyd_jacket_m: 0.05 });
     const withHtf = buildRequest({ ...base, htm: "Water-Glycol (50/50)" });
     if (!("request" in withHtf)) throw new Error(withHtf.error);
@@ -155,12 +155,14 @@ describe("buildRequest", () => {
     expect(r.request.fluid?.rho_kg_m3).toBe(997);
   });
 
-  it("sends v_s and coalescence only when sparging", () => {
-    const head = buildRequest({ ...base, gas: true, gasTransfer: "headspace", coalescing: "non_coalescing" });
-    const sparge = buildRequest({ ...base, gas: true, gasTransfer: "sparging", coalescing: "non_coalescing" });
+  it("sends v_s and coalescence only when sparging; drawdown inputs only for headspace", () => {
+    const gas = { ...base, gas: true, coalescing: "non_coalescing", selfAspirating: true, cStar: "0.003" };
+    const head = buildRequest({ ...gas, gasTransfer: "headspace" });
+    const sparge = buildRequest({ ...gas, gasTransfer: "sparging" });
     if (!("request" in head) || !("request" in sparge)) throw new Error("unexpected error");
-    expect(head.request.gas).toEqual({ present: true, v_s_m_s: 0, coalescing: true });
-    expect(sparge.request.gas).toEqual({ present: true, v_s_m_s: 0.005, coalescing: false });
+    expect(head.request.gas).toEqual({ present: true, v_s_m_s: 0, coalescing: true, self_aspirating: true, C_star_mol_L: 0.003 });
+    expect(sparge.request.gas).toEqual({ present: true, v_s_m_s: 0.005, coalescing: false, self_aspirating: false, C_star_mol_L: 0 });
+    expect(buildRequest({ ...gas, gasTransfer: "headspace", cStar: "" })).toEqual({ error: "Enter a number for C*." });
   });
 
   it("reports the first unusable number", () => {

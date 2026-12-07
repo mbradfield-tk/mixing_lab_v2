@@ -51,6 +51,7 @@ def assessment_snapshot(*, reactor: str, fluid: str, T_C: float, P_atm: float, N
         "V_L": V_L, "corr_mode": corr_label, "reaction": reaction, "t_rxn": t_rxn, "dH": dH,
         "hydro_df": tables["hydro"], "assessment": tables["assessment"],
         "dam_df": tables["damkohler"], "sl_df": tables["solids"], "heat_df": tables["heat"],
+        "gas_df": tables["gas"],
         "env_fig": env_fig, "env_caption": env_caption, "env_params": env_params,
     }
 

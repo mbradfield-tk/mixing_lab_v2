@@ -180,6 +180,26 @@ function AssessmentInsights({ t, solids, stale }: { t: Tables; solids: boolean; 
         </>
       )}
 
+      {(t.gas ?? []).length > 0 && (
+        <>
+          <h3>Headspace gas drawdown (Dynochem)</h3>
+          <p className="muted">
+            No gas is drawn down below N<sub>min</sub> = (Fr·g·H<sub>sub</sub>/D²)<sup>0.5</sup>. The drawdown kLa is
+            separate from the free-surface kLa (Lamont–Scott) in the hydrodynamics table. Estimates only — measure
+            N<sub>min</sub> and kLa in the vessel where possible.
+          </p>
+          <StatGrid
+            size="sm"
+            stats={statsFromRows(t.gas ?? []).map((s) =>
+              s.label === "Drawdown state"
+                ? { ...s, wide: true, tone: String(s.value).startsWith("Drawing") ? "ok" : "caution" }
+                : s,
+            )}
+          />
+          <TableDetails rows={t.gas ?? []} csvName="vessel_assessment_gas_drawdown.csv" stale={stale} />
+        </>
+      )}
+
       {solids && (
         <>
           <h3>Solids suspension and dissolution</h3>
@@ -918,7 +938,24 @@ export function VesselAssessment() {
                     />
                   </>
                 ) : (
-                  <p className="muted">Gas–liquid transfer through the free surface (surface kLa).</p>
+                  <>
+                    <p className="muted">
+                      Two headspace kLa values are reported separately. <b>Free-surface kLa</b> (Lamont–Scott) covers
+                      transfer through the flat liquid surface and is always shown. <b>Drawdown kLa</b> (Dynochem) covers gas
+                      pulled in by the upper submerged impeller above N<sub>min</sub>:
+                      0.07·(P/M)<sup>0.56</sup>·(H<sub>sub</sub>/D)<sup>0.08</sup>. Da<sub>GL</sub> uses the larger of the two.
+                    </p>
+                    <Switch
+                      label="Self-aspirating impeller (Fr = 0.2; else vortexing, Fr = 0.15)"
+                      checked={inputs.selfAspirating}
+                      onChange={(selfAspirating) => set({ selfAspirating })}
+                    />
+                    <NumberField
+                      label="Gas saturation C* (mol/L, 0 = skip gas demand)"
+                      value={inputs.cStar}
+                      onChange={(cStar) => set({ cStar })}
+                    />
+                  </>
                 )}
               </>
             ) : (

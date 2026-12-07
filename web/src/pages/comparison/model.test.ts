@@ -33,7 +33,7 @@ describe("buildRequests", () => {
     expect(r.comparison.feed).toBeNull();
     expect(r.page.scale_up).toBeNull();
     expect(r.page.feed_schedule).toBeNull();
-    expect(r.comparison.gas).toEqual({ present: false, v_s_m_s: 0, coalescing: true });
+    expect(r.comparison.gas).toEqual({ present: false, v_s_m_s: 0, coalescing: true, self_aspirating: false, C_star_mol_L: 0 });
   });
 
   it("solids need d50 > 0; feed and scale-up carry their per-vessel tables", () => {

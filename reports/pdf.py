@@ -659,7 +659,7 @@ def build_mixing_assessment_pdf(snap: dict) -> bytes:
     _mt_rows = []
     if hydro.get("kLa (1/s)", 0) > 0:
         _mt_rows.append(["kLa sparged (1/s)", f"{hydro['kLa (1/s)']:.4g}"])
-    _mt_rows.append(["kLa surface (1/s)", f"{hydro['kLa_surface (1/s)']:.4g}"])
+    _mt_rows.append(["Free-surface kLa, Lamont-Scott (1/s)", f"{hydro['kLa_surface (1/s)']:.4g}"])
     pdf.data_table(["Parameter", "Value"], _mt_rows, col_widths=[90, 80])
 
     if heat_results:
@@ -2070,6 +2070,12 @@ def build_vessel_assessment_pdf(snap: dict) -> bytes:
     headers, rows = _df_to_rows(snap.get("sl_df"))
     if rows:
         pdf.section_title("Solid Suspension")
+        pdf.data_table(headers, rows, col_widths=[95, 55, 35])
+
+    # Headspace gas drawdown (optional)
+    headers, rows = _df_to_rows(snap.get("gas_df"))
+    if rows:
+        pdf.section_title("Headspace Gas Drawdown (Dynochem)")
         pdf.data_table(headers, rows, col_widths=[95, 55, 35])
 
     # Heat balance (optional)

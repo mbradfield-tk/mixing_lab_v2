@@ -45,6 +45,8 @@ export interface Inputs {
   gasTransfer: string;
   vs: string;
   coalescing: string;
+  selfAspirating: boolean;
+  cStar: string;
   reactionSource: "measured" | "classes" | "none";
   reaction: string;
   order: ReactionOrder;
@@ -94,6 +96,8 @@ export const INITIAL: Inputs = {
   gasTransfer: "headspace",
   vs: "0.005",
   coalescing: "coalescing",
+  selfAspirating: false,
+  cStar: "0",
   reactionSource: "measured",
   reaction: "",
   order: "1",
@@ -165,6 +169,7 @@ export function buildRequest(i: Inputs): { request: PointRequest } | { error: st
       ["Zwietering S", i.szw], ["GMB z", i.gmbZ], ["C/D", i.cd]);
   if (i.fed) required.push(["Feed pipe ID", i.feedDiam], ["Dosing temperature", i.feedT]);
   if (i.gas && i.gasTransfer === "sparging") required.push(["v_s", i.vs]);
+  if (i.gas && i.gasTransfer !== "sparging") required.push(["C*", i.cStar]);
   const bad = required.find(([, v]) => !Number.isFinite(n(v)));
   if (bad) return { error: `Enter a number for ${bad[0]}.` };
   if (!i.reactor) return { error: "Select a vessel." };
@@ -190,7 +195,13 @@ export function buildRequest(i: Inputs): { request: PointRequest } | { error: st
       reaction: noReaction
         ? null
         : { order: i.order, k: n(i.k), C0_mol_L: n(i.c0), t_rxn_s: n(i.trxn), dH_kJ_mol: n(i.dH) },
-      gas: { present: i.gas, v_s_m_s: sparged ? n(i.vs) : 0, coalescing: sparged ? i.coalescing === "coalescing" : true },
+      gas: {
+        present: i.gas,
+        v_s_m_s: sparged ? n(i.vs) : 0,
+        coalescing: sparged ? i.coalescing === "coalescing" : true,
+        self_aspirating: !sparged && i.selfAspirating,
+        C_star_mol_L: i.gas && !sparged ? n(i.cStar) : 0,
+      },
       solids: i.solids
         ? {
             rho_p_kg_m3: n(i.rhoP),

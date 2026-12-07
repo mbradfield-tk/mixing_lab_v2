@@ -15,19 +15,25 @@ import numpy as np
 from core.options import CorrSource, FeedLocation
 from core.records import VesselGeometry, reactor_row, sf, solvent_props
 from utils.calculations import (
+    FR_CRIT_VORTEXING,
     compute_damkohler_numbers,
     compute_reactor_hydro,
+    drawdown_gas_demand,
     estimate_U_detailed,
     estimate_jacket_area,
     gmb_njs,
     heat_generation_rate,
     heat_removal_capacity,
+    kla_drawdown_power,
+    kla_drawdown_submergence,
     mesomixing_time,
+    n_min_drawdown,
     particle_reynolds,
     reaction_rate_mol_per_s,
     settling_velocity,
     solid_liquid_kla,
     solid_liquid_mass_transfer,
+    upper_impeller_submergence,
     zwietering_njs,
 )
 from utils.rom_registry import compute_reactor_hydro_with_mode
@@ -60,6 +66,11 @@ class Reaction:
 class Gas:
     v_s: float = 0.0
     coalescing: bool = True
+    present: bool = False         # with v_s = 0 (headspace) adds the Dynochem section 7 drawdown
+    C_star_mol_L: float = 0.0     # dissolved-gas saturation C*; 0 = no gas-demand values
+    T_K: float = 298.15
+    P_Pa: float = 101325.0
+    Fr_crit: float = FR_CRIT_VORTEXING
 
 
 @dataclass(frozen=True)
@@ -176,12 +187,72 @@ def jacket_ua(inp: PointInputs, N_rps: float, V_L: float) -> tuple[float, float]
     return u_val, area
 
 
+def drawdown(inp: PointInputs, h: dict, N_rps: float, V_L: float) -> dict:
+    """Headspace gas drawdown by the upper submerged impeller (Dynochem section 7).
+
+    H_sub is the liquid height above the impeller centre (underside when the blade height
+    is unknown). No gas is drawn down below N_min, so the drawdown kLa is 0 there. Without
+    recorded impeller clearances only the power-input kLa is available (N_min unknown).
+    """
+    g, gas = inp.geometry, inp.gas
+    eps_kg = h.get("EDR ε̄ (W/kg)", 0.0)
+    h_liq = g.liquid_height(V_L)
+    upper = upper_impeller_submergence(
+        [(g.impeller_diameter(slot), z) for slot, _d, z in g.impellers], h_liq)
+    kla_p = kla_drawdown_power(eps_kg)
+    out: dict = {"kLa_drawdown_P (1/s)": kla_p}
+    if upper is not None:
+        h_sub, d_up = upper
+        n_min = n_min_drawdown(h_sub, d_up, gas.Fr_crit)
+        drawing = N_rps >= n_min
+        kla_sub = kla_drawdown_submergence(eps_kg, h_sub, d_up) if drawing else 0.0
+        out.update({
+            "H_sub (m)": h_sub, "D_upper (m)": d_up, "N_min drawdown (RPM)": n_min * 60.0,
+            "N/N_min drawdown": N_rps / n_min if n_min > 0 else 0.0,
+            "kLa_drawdown_P (1/s)": kla_p if drawing else 0.0,
+            "kLa_drawdown (1/s)": kla_sub,
+            "Drawdown state": ("Drawing down gas - N ≥ N_min" if drawing
+                               else "No drawdown - N < N_min (surface aeration only)"),
+        })
+    elif g.impellers:
+        out.update({"kLa_drawdown_P (1/s)": 0.0, "kLa_drawdown (1/s)": 0.0,
+                    "Drawdown state": "No drawdown - no impeller below the liquid surface"})
+    else:
+        out.update({"kLa_drawdown (1/s)": kla_p,
+                    "Drawdown state": "N_min unknown - impeller clearances not recorded "
+                                      "(power-input kLa only)"})
+    if gas.C_star_mol_L > 0:
+        d = drawdown_gas_demand(out["kLa_drawdown (1/s)"], V_L / 1000.0, gas.C_star_mol_L,
+                                gas.T_K, gas.P_Pa)
+        out.update({"Drawdown rate (mol/s)": d["mt_rate"], "Gas required N_mol (mol)": d["N_mol_gas"],
+                    "Drawdown time t_mt (s)": d["t_mt"], "Q_g,min (m³/s)": d["Q_g_min"]})
+    return out
+
+
+def gl_basis(kla_sparged: float, kla_surface: float, kla_drawdown: float,
+             literature: bool = True) -> str:
+    """Which kLa sets Da_GL (the largest). The correlation names are given only for
+    literature mode, where a ROM/experimental fit cannot have replaced them."""
+    paths = [(kla_sparged, "sparged", "van 't Riet"),
+             (kla_surface, "free surface", "Lamont–Scott"),
+             (kla_drawdown, "headspace drawdown", "Dynochem")]
+    value, path, name = max(paths, key=lambda p: p[0])
+    if value <= 0:
+        return "none"
+    return f"{path} ({name})" if literature or path == "headspace drawdown" else path
+
+
 def evaluate_point(inp: PointInputs, N_rps: float, V_L: float) -> dict:
-    """Hydro + Damköhler (+ solids, mesomixing, heat balance) at one (N, V) point.
-    Without a reaction (``reaction.present`` False) the Damköhler numbers are omitted."""
+    """Hydro + Damköhler (+ solids, gas drawdown, mesomixing, heat balance) at one (N, V)
+    point. Without a reaction (``reaction.present`` False) the Damköhler numbers are omitted."""
     h = hydro(inp, N_rps, V_L)
     out = dict(h)
     t_rxn = inp.reaction.t_rxn
+
+    kla_dd = 0.0
+    if inp.gas.present and inp.gas.v_s <= 0:
+        out.update(drawdown(inp, h, N_rps, V_L))
+        kla_dd = out["kLa_drawdown (1/s)"]
 
     kla_sl = 0.0
     if inp.solids is not None and inp.solids.d50_um > 0:
@@ -195,10 +266,12 @@ def evaluate_point(inp: PointInputs, N_rps: float, V_L: float) -> dict:
         })
 
     if inp.reaction.present:
+        kla_sp, kla_fs = h.get("kLa (1/s)", 0.0), h.get("kLa_surface (1/s)", 0.0)
         out.update(compute_damkohler_numbers(
             h["Blend time 95% (s)"], h["Micromix time t_E (s)"], t_rxn,
-            kLa=h.get("kLa (1/s)", 0.0), kLa_surface=h.get("kLa_surface (1/s)", 0.0),
-            kLa_SL=kla_sl))
+            kLa=kla_sp, kLa_surface=kla_fs, kLa_SL=kla_sl, kLa_drawdown=kla_dd))
+        out["Da_GL basis"] = gl_basis(kla_sp, kla_fs, kla_dd,
+                                      inp.corr_mode == CorrSource.LITERATURE)
 
     if inp.feed is not None:
         t_meso = mesomixing_time(feed_dissipation(h, inp.feed.location), inp.feed.d_pipe_m)

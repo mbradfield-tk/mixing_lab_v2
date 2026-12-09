@@ -79,3 +79,57 @@ def test_optional_blocks_only_appear_when_requested():
         _inp(solids=SOLIDS, feed=op.Feed(FeedLocation.BULK, 0.003), heat=op.Heat(25.0, 15.0)),
         3.0, 10.0)
     assert {"Da_meso", "Q_gen (W)", "N_js (RPM)", "Da_SL"} <= set(full)
+
+
+# One impeller whose centre is 0.05 m above the vessel bottom; 15 L fill.
+DD_GEO = GEO.with_overrides(impellers=((0, 0.1, 0.05),))
+HEADSPACE = op.Gas(present=True, C_star_mol_L=0.003, T_K=298.15, P_Pa=101325.0)
+V_DD = 15.0
+H_SUB = DD_GEO.liquid_height(V_DD) - 0.05
+N_MIN = (0.15 * 9.81 * H_SUB / 0.1**2) ** 0.5
+
+
+def test_drawdown_uses_upper_impeller_submergence_and_dynochem_constants():
+    out = op.evaluate_point(_inp(geometry=DD_GEO, gas=HEADSPACE), 1.5 * N_MIN, V_DD)
+    eps = out["EDR ε̄ (W/kg)"]
+    assert out["H_sub (m)"] == pytest.approx(H_SUB)
+    assert out["N_min drawdown (RPM)"] == pytest.approx(N_MIN * 60.0)
+    assert out["kLa_drawdown_P (1/s)"] == pytest.approx(0.07 * eps**0.53)
+    kla = 0.07 * eps**0.56 * (H_SUB / 0.1) ** 0.08
+    assert out["kLa_drawdown (1/s)"] == pytest.approx(kla)
+    rate = kla * V_DD / 1000.0 * 3.0
+    assert out["Drawdown rate (mol/s)"] == pytest.approx(rate)
+    assert out["Drawdown time t_mt (s)"] == pytest.approx(1.0 / kla)
+    assert out["Q_g,min (m³/s)"] == pytest.approx(rate * 8.314462618 * 298.15 / 101325.0)
+    assert out["Da_GL"] == pytest.approx((1.0 / kla) / RXN.t_rxn)
+
+
+def test_no_drawdown_below_n_min_or_when_sparged():
+    below = op.evaluate_point(_inp(geometry=DD_GEO, gas=HEADSPACE), 0.9 * N_MIN, V_DD)
+    assert below["kLa_drawdown (1/s)"] == 0.0 and below["kLa_drawdown_P (1/s)"] == 0.0
+    sparged = op.evaluate_point(
+        _inp(geometry=DD_GEO, gas=op.Gas(v_s=0.005, present=True)), 1.5 * N_MIN, V_DD)
+    assert "kLa_drawdown (1/s)" not in sparged
+
+
+def test_drawdown_picks_highest_submerged_impeller():
+    h = DD_GEO.liquid_height(V_DD)
+    geo = GEO.with_overrides(impellers=((0, 0.1, 0.05), (1, 0.08, h - 0.04), (2, 0.06, h + 0.1)))
+    out = op.drawdown(_inp(geometry=geo, gas=HEADSPACE), {"EDR ε̄ (W/kg)": 1.0}, 10.0, V_DD)
+    assert out["D_upper (m)"] == 0.08
+    assert out["H_sub (m)"] == pytest.approx(0.04)
+
+
+def test_impeller_positions_use_blade_centre_or_underside():
+    row = pd.Series({"impeller_count": 2, "D_imp_m": 0.1, "imp1_clearance_m": 0.03,
+                     "imp1_height_m": 0.02, "D_imp2_m": 0.08, "imp2_clearance_m": 0.2})
+    assert VesselGeometry.from_row(row).impellers == ((0, 0.1, 0.04), (1, 0.08, 0.2))
+
+
+def test_da_gl_basis_names_the_kla_that_sets_it():
+    above = op.evaluate_point(_inp(geometry=DD_GEO, gas=HEADSPACE), 1.5 * N_MIN, V_DD)
+    below = op.evaluate_point(_inp(geometry=DD_GEO, gas=HEADSPACE), 0.9 * N_MIN, V_DD)
+    assert above["Da_GL basis"] == "headspace drawdown (Dynochem)"
+    assert below["Da_GL basis"] == "free surface (Lamont–Scott)"
+    assert op.gl_basis(0.02, 0.01, 0.0) == "sparged (van 't Riet)"
+    assert op.gl_basis(0.02, 0.01, 0.0, literature=False) == "sparged"

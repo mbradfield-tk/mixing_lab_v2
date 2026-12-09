@@ -40,7 +40,7 @@ from utils.calculations.heat_transfer import (
     WALL_CONDUCTIVITY, jacket_side_htc,
 )
 from utils import bourne_kpi
-from utils.calculations import settling_class
+from utils.calculations import FR_CRIT_SELF_ASPIRATING, FR_CRIT_VORTEXING, settling_class
 from core.catalog import available_modes, available_modes_multi
 
 
@@ -81,7 +81,11 @@ def point_inputs(req: s.PointRequest, *, heat: bool = True
                        f.D_mol_m2_s or props["D_mol"]),
         reaction=reaction,
         corr_mode=req.corr_source,
-        gas=op.Gas(req.gas.v_s_m_s, req.gas.coalescing),
+        gas=op.Gas(req.gas.v_s_m_s, req.gas.coalescing, present=req.gas.present,
+                   C_star_mol_L=req.gas.C_star_mol_L, T_K=f.T_C + 273.15,
+                   P_Pa=f.P_atm * 101325.0,
+                   Fr_crit=(FR_CRIT_SELF_ASPIRATING if req.gas.self_aspirating
+                            else FR_CRIT_VORTEXING)),
         solids=(op.Solids(rho_p=sol.rho_p_kg_m3, d50_um=sol.d50_um, phi=sol.sphericity,
                           x_wt=sol.loading_g_per_100g, S_zw=sol.zwietering_S,
                           gmb_z=sol.gmb_z, cd=sol.clearance_ratio) if sol else None),
@@ -195,7 +199,7 @@ def surface(req: s.SurfaceRequest) -> s.SurfaceResult:
 
 
 def envelope_parameters() -> list[s.ParameterOption]:
-    return [s.ParameterOption(field=s.CORE_KEYS[k], label=k,
+    return [s.ParameterOption(field=s.CORE_KEYS[k], label=s.result_label(k),
                               default=k in envelope.DEFAULT_ENVELOPE)
             for k in envelope.ENVELOPE_PARAMETERS]
 
@@ -234,6 +238,7 @@ FILLING_SERIES = [
     ("kolmogorov_um", "hydrodynamics"), ("avg_shear_rate_1_s", "hydrodynamics"),
     ("max_shear_rate_1_s", "hydrodynamics"),
     ("kLa_1_s", "mass_transfer"), ("kLa_surface_1_s", "mass_transfer"),
+    ("kLa_drawdown_1_s", "mass_transfer"), ("N_over_N_min_drawdown", "mass_transfer"),
     ("N_over_N_js", "mass_transfer"), ("kLa_SL_1_s", "mass_transfer"),
     ("Da_macro", "damkohler"), ("Da_micro", "damkohler"), ("Da_meso", "damkohler"),
     ("Da_GL", "damkohler"), ("Da_SL", "damkohler"),
@@ -339,7 +344,7 @@ def filling(req: s.FillingRequest) -> s.FillingResult:
             series.append(s.FillingSeries(field="UA_W_K", label="UA (W/K)", group="heat",
                                           values=jsonable(ua_col)))
         if present(point_cols[fld]):
-            series.append(s.FillingSeries(field=fld, label=s.core_key(fld), group=grp,
+            series.append(s.FillingSeries(field=fld, label=s.result_label(s.core_key(fld)), group=grp,
                                           values=jsonable(point_cols[fld])))
     return s.FillingResult(time_min=jsonable(times), V_L=jsonable(volumes), V_end_L=v_end,
                            feed_rate_mL_min=dose * 1000.0 / (req.dosing_time_h * 60.0),
@@ -581,7 +586,7 @@ def comparison_setup(req: s.ComparisonSetupRequest) -> s.ComparisonSetup:
         corr_status=status, feed_pipe_mm=scale_up.feed_pipe_defaults(names),
         basis_reactor=basis, basis_N_rpm=rpm, basis_V_L=vol,
         fixed=scale_up.target_defaults(names, basis, req.solve_for == "N_rpm"),
-        scalable=[s.ParameterOption(field=s.CORE_KEYS[k], label=k)
+        scalable=[s.ParameterOption(field=s.CORE_KEYS[k], label=s.result_label(k))
                   for k in scale_up.SCALABLE_PARAMS])
 
 

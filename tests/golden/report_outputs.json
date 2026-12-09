@@ -640,7 +640,7 @@
     {
      "Damköhler": "Da_GL",
      "Regime": "🟡 Transitional",
-     "Type": "Gas–liquid mass transfer",
+     "Type": "Gas–liquid mass transfer — sparged (van 't Riet)",
      "Value": "0.737"
     },
     {
@@ -661,6 +661,7 @@
     "Re"
    ],
    "fluid": "Water",
+   "gas_df": [],
    "heat_df": [
     {
      "Parameter": "Heat generation Q_gen",
@@ -755,7 +756,7 @@
      "Units": "–"
     },
     {
-     "Parameter": "Surface kLa",
+     "Parameter": "Free-surface kLa (Lamont–Scott)",
      "Value": "0.01745",
      "Units": "1/s"
     }

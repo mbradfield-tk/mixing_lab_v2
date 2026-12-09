@@ -123,11 +123,12 @@ def compute_reactor_hydro(
 
 def compute_damkohler_numbers(t_blend, t_micro, t_rxn,
                                kLa=0.0, kLa_surface=0.0,
-                               kLa_SL=0.0):
-    """Return Damköhler numbers and assessment string."""
+                               kLa_SL=0.0, kLa_drawdown=0.0):
+    """Return Damköhler numbers and assessment string. The gas-liquid Da uses the
+    largest of the sparged, free-surface and headspace-drawdown kLa values."""
     Da_macro = damkohler_macro(t_blend, t_rxn)
     Da_micro = damkohler_micro(t_micro, t_rxn)
-    kLa_eff = max(kLa, kLa_surface)
+    kLa_eff = max(kLa, kLa_surface, kLa_drawdown)
     Da_gl = damkohler_gl(kLa_eff, t_rxn)
     Da_sl = damkohler_sl(kLa_SL, t_rxn)
     assessment = mixing_sensitivity_assessment(Da_macro, Da_micro, Da_gl, Da_sl)

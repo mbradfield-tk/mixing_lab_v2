@@ -5,11 +5,16 @@ import numpy as np
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from core.schemas import KLA_LABELS
 from viz import theme
 
 DA_THRESHOLDS = theme.DA_THRESHOLDS
 # Damköhler numbers: log axes with the 0.1 / 1 regime thresholds.
 LOG_PARAMS = frozenset({"Da_macro", "Da_micro", "Da_meso", "Da_GL", "Da_SL"})
+# Panel note when a parameter has no valid point in the plotted window.
+NOT_APPLICABLE = {
+    "kLa_drawdown (1/s)": "No gas drawdown in this window<br>(headspace gas only, N ≥ N_min)",
+}
 PALETTE = theme.SERIES
 # Stirred-tank flow regimes: laminar below Re = 10, turbulent above Re = 10^4.
 RE_TRANSITIONS = ((10.0, "Laminar → transitional (Re = 10)", theme.BLUE),
@@ -25,7 +30,7 @@ def re_regime(re_value: float) -> str:
 def _surface_title(p: str, zp) -> str:
     """Subplot title; the Re panel also names the flow regime(s) it spans."""
     if p != "Re":
-        return p
+        return KLA_LABELS.get(p, p)
     lo, hi = re_regime(float(np.nanmin(zp))), re_regime(float(np.nanmax(zp)))
     return f"Re ({lo})" if lo == hi else f"Re ({lo} → {hi})"
 DISPLAY_NAMES = {
@@ -35,6 +40,7 @@ DISPLAY_NAMES = {
     "Da_GL": "Gas–liquid transfer (Da_GL)",
     "Da_SL": "Solid–liquid transfer (Da_SL)",
     "Q_gen/Q_cool (%)": "Heat capacity (Q_gen/Q_cool %)",
+    **KLA_LABELS,
 }
 
 
@@ -55,21 +61,31 @@ def _thresholds(fig: go.Figure, r: int, c: int) -> None:
 
 def assessment_envelope(n_rpm, curves_hi: dict, curves_lo: dict, v_min: float, v_max: float,
                         params: list[str], op_rpm: float, op_values: dict,
-                        log_params=()) -> tuple[go.Figure, int]:
+                        log_params=(), bands: dict | None = None) -> tuple[go.Figure, int]:
     """(figure, subplot rows): per-parameter RPM sweeps bounded by V_max (solid) and
-    V_min (dotted), the region between shaded, and the operating point starred."""
+    V_min (dotted), the region between shaded, and the operating point starred.
+    ``bands`` maps a parameter to the (lower, upper) curves to shade instead, for
+    parameters whose range is not bounded by the V_max / V_min curves."""
+    bands = bands or {}
     n = len(params)
     rows, cols, positions = _grid(n, 3)
     # Inter-row gap must fit the lower row's x title and the next row's subplot title.
     vspace = min(0.22, 0.6 / max(rows - 1, 1))
-    fig = make_subplots(rows=rows, cols=cols, subplot_titles=params,
+    fig = make_subplots(rows=rows, cols=cols, subplot_titles=[KLA_LABELS.get(p, p) for p in params],
                         vertical_spacing=vspace, horizontal_spacing=0.08)
     for p, (r, c) in zip(params, positions):
         first = (p == params[0])
         y_hi, y_lo = curves_hi[p], curves_lo[p]
+        band_lo, band_hi = bands.get(p, (y_lo, y_hi))
+        # Shade only where both bounds exist (e.g. the drawdown kLa above N_min).
+        both = np.isfinite(band_hi) & np.isfinite(band_lo)
+        if not (np.isfinite(y_hi).any() or np.isfinite(y_lo).any()):
+            fig.add_annotation(text=NOT_APPLICABLE.get(p, "Not available in this window"),
+                               showarrow=False, xref="x domain", yref="y domain", x=0.5, y=0.5,
+                               font={"color": theme.SLATE}, row=r, col=c)
         fig.add_trace(go.Scatter(
-            x=np.concatenate([n_rpm, n_rpm[::-1]]),
-            y=np.concatenate([y_hi, y_lo[::-1]]),
+            x=np.concatenate([n_rpm[both], n_rpm[both][::-1]]),
+            y=np.concatenate([band_hi[both], band_lo[both][::-1]]),
             fill="toself", fillcolor="rgba(92,102,112,0.16)",
             line={"width": 0}, hoverinfo="skip", showlegend=False), row=r, col=c)
         fig.add_trace(go.Scatter(
@@ -81,9 +97,10 @@ def assessment_envelope(n_rpm, curves_hi: dict, curves_lo: dict, v_min: float, v
             line={"width": 2, "color": theme.SLATE, "dash": "dot"},
             name=f"V_min = {v_min:.3g} L", legendgroup="vmin",
             showlegend=first), row=r, col=c)
+        y_op = op_values.get(p, np.nan)
         fig.add_trace(go.Scatter(
-            x=[op_rpm], y=[op_values[p]], mode="markers", marker=theme.OP_MARKER,
-            name="Operating point", legendgroup="op",
+            x=[op_rpm] if np.isfinite(y_op) else [], y=[y_op] if np.isfinite(y_op) else [],
+            mode="markers", marker=theme.OP_MARKER, name="Operating point", legendgroup="op",
             showlegend=first), row=r, col=c)
         fig.update_xaxes(title_text="N (RPM)", row=r, col=c)
         if p in log_params:
@@ -136,7 +153,8 @@ def assessment_surfaces(n_rpm, v_l, z: dict, params: list[str], op_rpm: float, o
                         name=label, legendgroup=label, showlegend=True,
                         hovertemplate=label + "<extra></extra>"), row=r, col=c)
         fig.add_trace(go.Scatter3d(
-            x=[op_rpm], y=[op_v], z=[op_values[p]], mode="markers", marker=theme.OP_MARKER_3D,
+            x=[op_rpm], y=[op_v], z=[op_values.get(p, np.nan)], mode="markers",
+            marker=theme.OP_MARKER_3D,
             name="Operating point", legendgroup="op", showlegend=(idx == 0),
         ), row=r, col=c)
         fig.update_scenes(

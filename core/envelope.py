@@ -16,10 +16,27 @@ ENVELOPE_PARAMETERS = [
     "Micromix time t_E (s)", "Kolmogorov η (µm)", "ε_max (W/kg)",
     "EDCF (W/kg/s)", "Torque (N·m)", "Froude number", "Avg shear rate (1/s)",
     "Max shear rate (1/s)", "Avg shear stress (Pa)", "kLa (1/s)",
-    "kLa_surface (1/s)",
+    "kLa_surface (1/s)", "kLa_drawdown (1/s)",
 ]
 DEFAULT_ENVELOPE = ["Da_macro", "Da_micro", "P/V (W/L)", "Blend time 95% (s)",
                     "Tip speed (m/s)", "Re"]
+
+# Results defined only in part of the operating window. The drawdown kLa applies only
+# where gas is drawn down (headspace gas, N >= N_min, an impeller below the surface).
+VALID_WHEN: dict[str, Callable[[dict], bool]] = {
+    "kLa_drawdown (1/s)": lambda r: r.get("kLa_drawdown (1/s)", 0.0) > 0,
+}
+
+
+def value(result: dict, param: str) -> float:
+    """``param`` from one evaluation; NaN where it is absent or outside its valid range,
+    so sweeps and surfaces leave a gap there."""
+    v = result.get(param)
+    if v is None:
+        return np.nan
+    valid = VALID_WHEN.get(param)
+    return float(v) if valid is None or valid(result) else np.nan
+
 
 def operating_window(row: pd.Series, n_rpm: float, v_l: float,
                      n_pts: int = 40) -> tuple[np.ndarray, float, float]:
@@ -97,12 +114,17 @@ def find_roots(f: Callable[[float], float], lo: float, hi: float, n_pts: int = 6
 PointEvaluator = Callable[[float, float], dict]
 
 
+def _operating_point(result: dict, params: list[str]) -> dict:
+    """The operating-point result with ``params`` masked like the sweeps (see :func:`value`)."""
+    return {**result, **{p: value(result, p) for p in params}}
+
+
 def sweep(evaluate: PointEvaluator, n_values, v_values, params: list[str]) -> dict:
     """{V: {param: array over n_values}} — one RPM sweep per fill volume."""
     out = {}
     for v_l in v_values:
         rows = [evaluate(n_rpm, v_l) for n_rpm in n_values]
-        out[v_l] = {p: np.array([r[p] for r in rows]) for p in params}
+        out[v_l] = {p: np.array([value(r, p) for r in rows]) for p in params}
     return out
 
 
@@ -113,17 +135,36 @@ def surface_grid(evaluate: PointEvaluator, n_values, v_values, params: list[str]
         for i, n_rpm in enumerate(n_values):
             r = evaluate(n_rpm, v_l)
             for p in params:
-                z[p][j, i] = r[p]
+                z[p][j, i] = value(r, p)
     return z
 
 
 def envelope_data(evaluate: PointEvaluator, row: pd.Series, n_rpm: float, v_l: float,
-                  params: list[str]) -> dict:
-    """RPM sweeps at the vessel's V_max ("hi") and V_min ("lo") plus the operating point."""
+                  params: list[str], band_volumes: int = 41) -> dict:
+    """RPM sweeps at the vessel's V_max ("hi") and V_min ("lo") plus the operating point.
+
+    For parameters valid in only part of the window (:data:`VALID_WHEN`) the V_max and V_min
+    curves need not bound the reachable range (e.g. drawdown stops at V_max but not at
+    intermediate fills), so "band" holds the (min, max) over ``band_volumes`` fills.
+    """
     n_arr, v_min, v_max = operating_window(row, n_rpm, v_l)
     curves = sweep(evaluate, n_arr, (v_max, v_min), params)
+    partial = [p for p in params if p in VALID_WHEN]
+    bands = {}
+    if partial:
+        volumes = np.linspace(v_min, v_max, band_volumes)[1:-1]
+        inner = sweep(evaluate, n_arr, volumes, partial)
+        for p in partial:
+            stack = np.vstack([curves[v_max][p], curves[v_min][p]] + [inner[v][p] for v in volumes])
+            has = np.isfinite(stack).any(axis=0)
+            lo = np.full(len(n_arr), np.nan)
+            hi = np.full(len(n_arr), np.nan)
+            lo[has] = np.nanmin(stack[:, has], axis=0)
+            hi[has] = np.nanmax(stack[:, has], axis=0)
+            bands[p] = (lo, hi)
     return {"n_rpm": n_arr, "v_min": v_min, "v_max": v_max, "hi": curves[v_max],
-            "lo": curves[v_min], "op": evaluate(n_rpm, v_l)}
+            "lo": curves[v_min], "band": bands,
+            "op": _operating_point(evaluate(n_rpm, v_l), params)}
 
 
 def surface_data(evaluate: PointEvaluator, row: pd.Series, n_rpm: float, v_l: float,
@@ -133,7 +174,8 @@ def surface_data(evaluate: PointEvaluator, row: pd.Series, n_rpm: float, v_l: fl
     n_arr = np.linspace(n_full[0], n_full[-1], n_pts)
     v_arr = np.linspace(v_min, v_max, v_pts)
     return {"n_rpm": n_arr, "v_l": v_arr, "v_min": v_min, "v_max": v_max,
-            "z": surface_grid(evaluate, n_arr, v_arr, params), "op": evaluate(n_rpm, v_l)}
+            "z": surface_grid(evaluate, n_arr, v_arr, params),
+            "op": _operating_point(evaluate(n_rpm, v_l), params)}
 
 
 def solve_target(value_at: Callable[[float], float], target: float, lo: float, hi: float,
@@ -167,9 +209,9 @@ def solve_operating_point(evaluate: PointEvaluator, row: pd.Series, param: str,
     if solve_for == "N_rpm":
         window = (float(n_arr[0]), float(n_arr[-1]))
         search = (max(window[0] * 0.25, 1.0), window[1] * 2.0)
-        value_at = lambda x: float(evaluate(x, v_l)[param])  # noqa: E731
+        value_at = lambda x: value(evaluate(x, v_l), param)  # noqa: E731
     else:
         window = search = (v_min, v_max)
-        value_at = lambda x: float(evaluate(n_rpm, x)[param])  # noqa: E731
+        value_at = lambda x: value(evaluate(n_rpm, x), param)  # noqa: E731
     res = solve_target(value_at, target, search[0], search[1], window)
     return {**res, "search": search, "window": window}

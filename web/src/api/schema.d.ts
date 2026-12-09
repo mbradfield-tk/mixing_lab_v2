@@ -758,6 +758,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/media/vessels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Best 3D model / image of every vessel that has one, by name */
+        get: operations["vessel_media_index_api_v1_media_vessels_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/media/vessels/{name}": {
         parameters: {
             query?: never;
@@ -1408,6 +1425,13 @@ export interface components {
             assessment: string;
             /** Damkohler */
             damkohler: {
+                [key: string]: number | string | null;
+            }[];
+            /**
+             * Gas
+             * @description Headspace gas drawdown (Dynochem section 7); empty without a gas phase
+             */
+            gas?: {
                 [key: string]: number | string | null;
             }[];
             /** Heat */
@@ -2609,6 +2633,12 @@ export interface components {
         /** GasSpec */
         GasSpec: {
             /**
+             * C Star Mol L
+             * @description Dissolved-gas saturation concentration C* (mol/L); > 0 adds the drawdown gas-demand values
+             * @default 0
+             */
+            C_star_mol_L: number;
+            /**
              * Coalescing
              * @default true
              */
@@ -2620,8 +2650,14 @@ export interface components {
              */
             present: boolean;
             /**
+             * Self Aspirating
+             * @description Headspace drawdown critical Froude number: 0.2 for a self-aspirating impeller, else 0.15 (vortexing)
+             * @default false
+             */
+            self_aspirating: boolean;
+            /**
              * V S M S
-             * @description Superficial gas velocity (0 = surface aeration only)
+             * @description Superficial gas velocity (0 = headspace: surface aeration plus impeller gas drawdown)
              * @default 0
              */
             v_s_m_s: number;
@@ -3198,10 +3234,20 @@ export interface components {
              */
             A_ht_m2?: number | null;
             /**
+             * D Upper M
+             * @description Diameter of the upper submerged impeller
+             */
+            D_upper_m?: number | null;
+            /**
              * Da Gl
-             * @description Gas–liquid: (1/kLa) / t_rxn (–)
+             * @description Gas–liquid: (1/max kLa) / t_rxn (–); the kLa used is named in Da_GL_basis
              */
             Da_GL?: number | null;
+            /**
+             * Da Gl Basis
+             * @description kLa that sets Da_GL: 'sparged (van 't Riet)', 'free surface (Lamont–Scott)', 'headspace drawdown (Dynochem)' or 'none'; None without a reaction
+             */
+            Da_GL_basis?: string | null;
             /**
              * Da Sl
              * @description Solid–liquid: (1/kLa_SL) / t_rxn (–)
@@ -3223,15 +3269,30 @@ export interface components {
              */
             Da_micro?: number | null;
             /**
+             * H Sub M
+             * @description Submergence of the upper impeller (liquid height above its centre)
+             */
+            H_sub_m?: number | null;
+            /**
              * N Js Rpm
              * @description Just-suspended speed, max(Zwietering, GMB)
              */
             N_js_rpm?: number | null;
             /**
+             * N Min Drawdown Rpm
+             * @description Minimum speed for headspace gas drawdown, (Fr·g·H_sub/D²)^0.5
+             */
+            N_min_drawdown_rpm?: number | null;
+            /**
              * N Over N Js
              * @description N/N_js
              */
             N_over_N_js?: number | null;
+            /**
+             * N Over N Min Drawdown
+             * @description N/N_min drawdown
+             */
+            N_over_N_min_drawdown?: number | null;
             /**
              * Np
              * @description Power number (–)
@@ -3267,6 +3328,11 @@ export interface components {
              * @description Feed sensible heat into the batch, m·Cp·(T_feed − T_process); negative when the feed cools
              */
             Q_feed_W?: number | null;
+            /**
+             * Q G Min M3 S
+             * @description Minimum gas supply (mt rate)·R·T/P
+             */
+            Q_g_min_m3_s?: number | null;
             /**
              * Q Gen W
              * @description Q_gen (W)
@@ -3324,6 +3390,21 @@ export interface components {
              */
             circulation_time_s: number | null;
             /**
+             * Drawdown N Mol Gas
+             * @description V_L·C*
+             */
+            drawdown_N_mol_gas?: number | null;
+            /**
+             * Drawdown Rate Mol S
+             * @description Mass-transfer rate kLa_c·V_L·C*
+             */
+            drawdown_rate_mol_s?: number | null;
+            /**
+             * Drawdown T Mt S
+             * @description N_mol,gas / mass-transfer rate
+             */
+            drawdown_t_mt_s?: number | null;
+            /**
              * Edcf W Kg S
              * @description EDCF (W/kg/s)
              */
@@ -3347,7 +3428,7 @@ export interface components {
             froude: number | null;
             /**
              * Kla 1 S
-             * @description kLa (1/s)
+             * @description Sparged kLa, van 't Riet (1979); 0 without sparging
              */
             kLa_1_s: number | null;
             /**
@@ -3356,8 +3437,18 @@ export interface components {
              */
             kLa_SL_1_s?: number | null;
             /**
+             * Kla Drawdown 1 S
+             * @description Headspace drawdown kLa_c (Dynochem §7) = C·(P/M)^d·(H_sub/D)^e (power-only form without impeller positions); 0 below N_min; None without a headspace gas phase
+             */
+            kLa_drawdown_1_s?: number | null;
+            /**
+             * Kla Drawdown P 1 S
+             * @description Headspace drawdown kLa_c (Dynochem §7) = A·(P/M)^b (power input only)
+             */
+            kLa_drawdown_P_1_s?: number | null;
+            /**
              * Kla Surface 1 S
-             * @description kLa_surface (1/s)
+             * @description Free-surface kLa, Lamont & Scott (1970): transfer through the flat liquid surface; excludes impeller gas drawdown (see kLa_drawdown_1_s)
              */
             kLa_surface_1_s: number | null;
             /**
@@ -6121,6 +6212,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    vessel_media_index_api_v1_media_vessels_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: {
+                            [key: string]: unknown;
+                        };
+                    };
                 };
             };
         };

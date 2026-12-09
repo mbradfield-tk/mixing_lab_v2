@@ -53,8 +53,13 @@ def assessment_envelope(req: s.AssessmentReportRequest) -> tuple[go.Figure, str]
                       p.N_rpm, p.V_L, keys)
     fig, _rows = viz_vessel.assessment_envelope(
         d["n_rpm"], d["hi"], d["lo"], d["v_min"], d["v_max"], keys, p.N_rpm, d["op"],
-        viz_vessel.LOG_PARAMS)
-    return fig, viz_vessel.assessment_envelope_caption(d["v_min"], d["v_max"])
+        viz_vessel.LOG_PARAMS, bands=d["band"])
+    caption = viz_vessel.assessment_envelope_caption(d["v_min"], d["v_max"])
+    if d["band"]:
+        caption += ("\n\nDrawdown kLa is plotted only where gas is drawn down (N ≥ N_min). Its "
+                    "shaded band spans all fills between V_min and V_max, because a larger fill "
+                    "raises N_min and can stop drawdown before V_max.")
+    return fig, caption
 
 
 def assessment_result(req: s.PointRequest) -> s.AssessmentTables:
@@ -67,7 +72,7 @@ def assessment_result(req: s.PointRequest) -> s.AssessmentTables:
                                fed_on=req.feed is not None, njs_split=njs_split(inp))
     return s.AssessmentTables(
         point=services.point_result(hydro), t_rxn_s=t_rxn,
-        **{k: jsonable(tables[k]) for k in ("hydro", "damkohler", "mass_transfer", "solids", "heat")},
+        **{k: jsonable(tables[k]) for k in ("hydro", "damkohler", "mass_transfer", "solids", "heat", "gas")},
         assessment=tables["assessment"],
         applicability=rules.correlation_applicability(hydro, inp.geometry, row, req.V_L,
                                                       gas_on=gas_on, solids_on=solids_on,

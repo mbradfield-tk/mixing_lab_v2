@@ -1,5 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { defaultFill, defaultProps, defaultRpm, fillSliderRange, fillStatus, rpmSliderRange, splitLabel, vesselRatios, type Fill } from "./VesselDatabase";
+import {
+  cardFacts,
+  defaultFill,
+  defaultProps,
+  defaultRpm,
+  fillSliderRange,
+  fillStatus,
+  groupVessels,
+  rpmSliderRange,
+  splitLabel,
+  vesselRatios,
+  type Fill,
+} from "./VesselDatabase";
 
 const OK: Fill = {
   total_L: 10,
@@ -75,5 +87,37 @@ describe("vesselRatios", () => {
     expect(vesselRatios({ D_tank_m: 1, H_max_m: 1.5, L_tan_tan_m: 1.2, H_m: 9 }).map((r) => r.value)).toEqual(["1.5"]);
     expect(vesselRatios({ D_tank_m: 1.2, D_imp_m: "0.4", L_tan_tan_m: "" }).map((r) => r.prop)).toEqual(["D/T"]);
     expect(vesselRatios({ D_tank_m: 0, D_imp_m: 0.4, L_tan_tan_m: 1 })).toEqual([]);
+  });
+});
+
+describe("Database Explorer cards", () => {
+  it("groupVessels: 'Owner - Location' groups A-Z, vessels by name, unnamed rows dropped", () => {
+    const groups = groupVessels([
+      { reactor_name: "R-10", owner: "Takeda", location: "TMA" },
+      { reactor_name: "Orphan", owner: null, location: "" },
+      { reactor_name: "R-2", owner: " Takeda ", location: " TMA " },
+      { reactor_name: "K-1", owner: "Cambrex", location: "Milan" },
+      { reactor_name: "K-2", owner: "Cambrex", location: "High Point" },
+      { reactor_name: "S-1", owner: null, location: "Milan" },
+      { reactor_name: "T-1", owner: "Takeda", location: null },
+      { reactor_name: "", owner: "Cambrex", location: "Milan" },
+    ]);
+    expect(groups.map((g) => [g.group, g.vessels.map((v) => v.reactor_name)])).toEqual([
+      ["Cambrex - High Point", ["K-2"]],
+      ["Cambrex - Milan", ["K-1"]],
+      ["Milan", ["S-1"]],
+      ["Takeda", ["T-1"]],
+      ["Takeda - TMA", ["R-2", "R-10"]],
+      ["Unspecified", ["Orphan"]],
+    ]);
+  });
+
+  it("cardFacts: max volume, impeller count and scale, with a dash for missing values", () => {
+    expect(cardFacts({ V_L_max: 1932.3, impeller_count: 2.0, scale: "Manufacturing" }).map((f) => f.value)).toEqual([
+      "1,932.3 L",
+      "2",
+      "Manufacturing",
+    ]);
+    expect(cardFacts({ V_L_max: null, impeller_count: "", scale: null }).map((f) => f.value)).toEqual(["–", "–", "–"]);
   });
 });

@@ -134,6 +134,8 @@ export function buildRequests(i: Inputs): { comparison: ComparisonRequest; page:
       present: i.gas,
       v_s_m_s: i.gas && i.gasTransfer === "sparging" ? n0(i.vs) : 0,
       coalescing: i.coalescing === "coalescing",
+      self_aspirating: false,
+      C_star_mol_L: 0,
     },
     solids:
       i.solids && d50 > 0

@@ -11,6 +11,8 @@ declare module "react" {
         "camera-controls"?: boolean | string;
         "auto-rotate"?: boolean | string;
         "rotation-per-second"?: string;
+        loading?: "auto" | "lazy" | "eager";
+        "disable-zoom"?: boolean | string;
         "interaction-prompt"?: string;
         "shadow-intensity"?: string;
         exposure?: string;

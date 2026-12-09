@@ -50,6 +50,12 @@ def _reactor(name: str):
     return row
 
 
+@reference.get("/media/vessels", summary="Best 3D model / image of every vessel that has one, by name")
+def vessel_media_index() -> dict[str, dict[str, Any]]:
+    found = ((name, media.vessel_media(rid)) for name, rid in records.reactor_ids().items())
+    return {name: m for name, m in found if m is not None}
+
+
 @reference.get("/media/vessels/{name}", summary="Best 3D model / image of a vessel")
 def vessel_media(name: str) -> dict[str, Any]:
     _reactor(name)

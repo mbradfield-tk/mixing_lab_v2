@@ -69,6 +69,16 @@ def reactor_id(name: str) -> str:
     return "" if row.empty else str(row.get("reactor_id", "") or "")
 
 
+def reactor_ids() -> dict[str, str]:
+    """{reactor_name: reactor_id} for every named vessel (blank ID -> "")."""
+    df = fresh_csv(REACTORS_CSV, ["reactor_name", "reactor_id"])
+    out: dict[str, str] = {}
+    for name, rid in zip(df["reactor_name"], df["reactor_id"]):
+        if pd.notna(name) and str(name).strip():
+            out.setdefault(str(name), "" if pd.isna(rid) else str(rid))
+    return out
+
+
 def fluid_props(name: str, T_C: float, P_atm: float = 1.0) -> dict:
     """{rho, mu, D_mol, sigma, in_range, note} for a library solvent at (T, P) or a custom fluid."""
     if is_known_solvent(name):
@@ -127,6 +137,23 @@ def bottom_dish_height(row: pd.Series) -> float:
     return h_max - l_tt if h_max > 0 and l_tt > 0 and h_max > l_tt else 0.0
 
 
+_IMPELLER_COLUMNS = (("D_imp_m", "imp1_clearance_m", "imp1_height_m"),
+                     ("D_imp2_m", "imp2_clearance_m", "imp2_height_m"),
+                     ("D_imp3_m", "imp3_clearance_m", "imp3_height_m"))
+
+
+def impeller_positions(row: pd.Series) -> tuple[tuple[int, float, float], ...]:
+    """(slot, D_imp, z) for each impeller with a recorded clearance (dish bottom to blade
+    underside); z is the blade centre, or the underside when the blade height is unknown."""
+    count = max(1, min(3, int(sf(row.get("impeller_count"), 1.0) or 1)))
+    out = []
+    for slot, (d_col, c_col, h_col) in enumerate(_IMPELLER_COLUMNS[:count]):
+        d, clearance = sf(row.get(d_col)), sf(row.get(c_col))
+        if d > 0 and clearance > 0:
+            out.append((slot, d, clearance + max(sf(row.get(h_col)), 0.0) / 2.0))
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class VesselGeometry:
     D_tank: float
@@ -139,6 +166,10 @@ class VesselGeometry:
     shell_material: str = ""
     lining_material: str = ""
     wall_thickness_mm: float = 0.0
+    # (slot, D_imp, z) per impeller with a recorded clearance; z is the blade centre (the
+    # underside when the blade height is unknown) above the vessel bottom, the same datum
+    # as liquid_height(). Slot 0 is impeller 1, whose diameter is D_imp.
+    impellers: tuple[tuple[int, float, float], ...] = ()
 
     @classmethod
     def from_row(cls, row: pd.Series, *, H_max_fallback: float = 0.0,
@@ -153,7 +184,14 @@ class VesselGeometry:
             shell_material=str(row.get("shell_material", "") or ""),
             lining_material=str(row.get("lining_material", "") or ""),
             wall_thickness_mm=sf(row.get("wall_thickness_mm")),
+            impellers=impeller_positions(row),
         )
+
+    def impeller_diameter(self, slot: int) -> float:
+        """Diameter of impeller ``slot`` (slot 0 follows any D_imp override)."""
+        if slot == 0:
+            return self.D_imp
+        return next((d for s, d, _z in self.impellers if s == slot), 0.0)
 
     def with_overrides(self, **values) -> "VesselGeometry":
         return replace(self, **values)

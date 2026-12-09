@@ -88,6 +88,30 @@
             "title": "Damkohler",
             "type": "array"
           },
+          "gas": {
+            "description": "Headspace gas drawdown (Dynochem section 7); empty without a gas phase",
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Gas",
+            "type": "array"
+          },
           "heat": {
             "items": {
               "additionalProperties": {
@@ -3133,6 +3157,13 @@
       "GasSpec": {
         "additionalProperties": false,
         "properties": {
+          "C_star_mol_L": {
+            "default": 0.0,
+            "description": "Dissolved-gas saturation concentration C* (mol/L); > 0 adds the drawdown gas-demand values",
+            "minimum": 0.0,
+            "title": "C Star Mol L",
+            "type": "number"
+          },
           "coalescing": {
             "default": true,
             "title": "Coalescing",
@@ -3144,9 +3175,15 @@
             "title": "Present",
             "type": "boolean"
           },
+          "self_aspirating": {
+            "default": false,
+            "description": "Headspace drawdown critical Froude number: 0.2 for a self-aspirating impeller, else 0.15 (vortexing)",
+            "title": "Self Aspirating",
+            "type": "boolean"
+          },
           "v_s_m_s": {
             "default": 0.0,
-            "description": "Superficial gas velocity (0 = surface aeration only)",
+            "description": "Superficial gas velocity (0 = headspace: surface aeration plus impeller gas drawdown)",
             "minimum": 0.0,
             "title": "V S M S",
             "type": "number"
@@ -4608,6 +4645,18 @@
             "description": "A_ht (m²)",
             "title": "A Ht M2"
           },
+          "D_upper_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Diameter of the upper submerged impeller",
+            "title": "D Upper M"
+          },
           "Da_GL": {
             "anyOf": [
               {
@@ -4617,8 +4666,20 @@
                 "type": "null"
               }
             ],
-            "description": "Gas–liquid: (1/kLa) / t_rxn (–)",
+            "description": "Gas–liquid: (1/max kLa) / t_rxn (–); the kLa used is named in Da_GL_basis",
             "title": "Da Gl"
+          },
+          "Da_GL_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "kLa that sets Da_GL: 'sparged (van 't Riet)', 'free surface (Lamont–Scott)', 'headspace drawdown (Dynochem)' or 'none'; None without a reaction",
+            "title": "Da Gl Basis"
           },
           "Da_SL": {
             "anyOf": [
@@ -4668,6 +4729,18 @@
             "description": "Engulfment time / t_rxn (–)",
             "title": "Da Micro"
           },
+          "H_sub_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Submergence of the upper impeller (liquid height above its centre)",
+            "title": "H Sub M"
+          },
           "N_js_rpm": {
             "anyOf": [
               {
@@ -4680,6 +4753,18 @@
             "description": "Just-suspended speed, max(Zwietering, GMB)",
             "title": "N Js Rpm"
           },
+          "N_min_drawdown_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minimum speed for headspace gas drawdown, (Fr·g·H_sub/D²)^0.5",
+            "title": "N Min Drawdown Rpm"
+          },
           "N_over_N_js": {
             "anyOf": [
               {
@@ -4691,6 +4776,18 @@
             ],
             "description": "N/N_js",
             "title": "N Over N Js"
+          },
+          "N_over_N_min_drawdown": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "N/N_min drawdown",
+            "title": "N Over N Min Drawdown"
           },
           "Np": {
             "anyOf": [
@@ -4775,6 +4872,18 @@
             ],
             "description": "Feed sensible heat into the batch, m·Cp·(T_feed − T_process); negative when the feed cools",
             "title": "Q Feed W"
+          },
+          "Q_g_min_m3_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Minimum gas supply (mt rate)·R·T/P",
+            "title": "Q G Min M3 S"
           },
           "Q_gen_W": {
             "anyOf": [
@@ -4902,6 +5011,42 @@
             "description": "Circulation time (s)",
             "title": "Circulation Time S"
           },
+          "drawdown_N_mol_gas": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "V_L·C*",
+            "title": "Drawdown N Mol Gas"
+          },
+          "drawdown_rate_mol_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Mass-transfer rate kLa_c·V_L·C*",
+            "title": "Drawdown Rate Mol S"
+          },
+          "drawdown_t_mt_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "N_mol,gas / mass-transfer rate",
+            "title": "Drawdown T Mt S"
+          },
           "edcf_W_kg_s": {
             "anyOf": [
               {
@@ -4965,7 +5110,7 @@
                 "type": "null"
               }
             ],
-            "description": "kLa (1/s)",
+            "description": "Sparged kLa, van 't Riet (1979); 0 without sparging",
             "title": "Kla 1 S"
           },
           "kLa_SL_1_s": {
@@ -4980,6 +5125,30 @@
             "description": "kLa_SL (1/s)",
             "title": "Kla Sl 1 S"
           },
+          "kLa_drawdown_1_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Headspace drawdown kLa_c (Dynochem §7) = C·(P/M)^d·(H_sub/D)^e (power-only form without impeller positions); 0 below N_min; None without a headspace gas phase",
+            "title": "Kla Drawdown 1 S"
+          },
+          "kLa_drawdown_P_1_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Headspace drawdown kLa_c (Dynochem §7) = A·(P/M)^b (power input only)",
+            "title": "Kla Drawdown P 1 S"
+          },
           "kLa_surface_1_s": {
             "anyOf": [
               {
@@ -4989,7 +5158,7 @@
                 "type": "null"
               }
             ],
-            "description": "kLa_surface (1/s)",
+            "description": "Free-surface kLa, Lamont & Scott (1970): transfer through the flat liquid surface; excludes impeller gas drawdown (see kLa_drawdown_1_s)",
             "title": "Kla Surface 1 S"
           },
           "k_SL_m_s": {
@@ -10371,6 +10540,32 @@
           }
         },
         "summary": "Menu icon or app logo ('logo') as a small PNG",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
+    "/api/v1/media/vessels": {
+      "get": {
+        "operationId": "vessel_media_index_api_v1_media_vessels_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Vessel Media Index Api V1 Media Vessels Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Best 3D model / image of every vessel that has one, by name",
         "tags": [
           "Reference"
         ]

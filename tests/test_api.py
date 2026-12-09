@@ -345,8 +345,8 @@ def test_assessment_page_endpoints_match_the_taipy_page(client, temp_tables):
     from reports.tables import assessment_tables
 
     params = client.get(f"{V1}/assessment/parameters").json()
-    assert [p["label"] for p in params] == ENVELOPE_PARAMETERS
-    assert {p["label"] for p in params if p["default"]} == set(DEFAULT_ENVELOPE)
+    assert [p["label"] for p in params] == [s.result_label(k) for k in ENVELOPE_PARAMETERS]
+    assert {p["label"] for p in params if p["default"]} == {s.result_label(k) for k in DEFAULT_ENVELOPE}
 
     d = client.get(f"{V1}/assessment/vessel-defaults/{REACTOR}").json()
     assert d["corr_sources"][0]["code"] == "Literature" and d["N_rpm"] > 0
@@ -619,6 +619,10 @@ def test_vessel_media_schematic_and_static_files(client):
     assert media["kind"] in ("3d", "image")
     static = client.get(media["url"])
     assert static.status_code == 200 and "max-age" in static.headers["cache-control"]
+    index = client.get(f"{V1}/media/vessels").json()
+    assert index[REACTOR] == media
+    names = {r["reactor_name"] for r in client.get(f"{V1}/vessels").json()["records"]}
+    assert set(index) <= names and all(m["url"] for m in index.values())
     png = client.get(f"{V1}/media/vessels/{REACTOR}/schematic.png", params={"fill_L": 0.1})
     assert png.status_code == 200 and png.content.startswith(b"\x89PNG")
     fill = client.get(f"{V1}/media/vessels/{REACTOR}/fill", params={"fill_L": 0.1}).json()

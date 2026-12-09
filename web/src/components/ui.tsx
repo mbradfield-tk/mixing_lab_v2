@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { menuIcon, navItem, taipyHref } from "../nav";
 
-export function Card({ title, children }: { title?: ReactNode; children: ReactNode }) {
+export function Card({ title, id, children }: { title?: ReactNode; id?: string; children: ReactNode }) {
   return (
-    <section className="card">
+    <section className="card" id={id}>
       {title && <h2>{title}</h2>}
       {children}
     </section>

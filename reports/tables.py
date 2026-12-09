@@ -27,8 +27,41 @@ HYDRO_ROWS = [
     ("Max shear rate (1/s)", "Maximum shear rate", "1/s"),
     ("Torque (N·m)", "Torque", "N·m"),
     ("Froude number", "Froude number", "–"),
-    ("kLa_surface (1/s)", "Surface kLa", "1/s"),
+    ("kLa_surface (1/s)", "Free-surface kLa (Lamont–Scott)", "1/s"),
 ]
+
+
+def drawdown_table(hydro: dict, n_rpm: float) -> pd.DataFrame:
+    """Headspace gas drawdown rows (Dynochem section 7)."""
+    if "kLa_drawdown (1/s)" not in hydro:
+        return pd.DataFrame(columns=TABLE_COLUMNS)
+    rows = []
+    if "N_min drawdown (RPM)" in hydro:
+        rows += [
+            {"Parameter": "Upper impeller submergence H_sub", "Value": f"{hydro['H_sub (m)']:.4g}", "Units": "m"},
+            {"Parameter": "Upper impeller diameter D", "Value": f"{hydro['D_upper (m)']:.4g}", "Units": "m"},
+            {"Parameter": "N_min drawdown", "Value": f"{hydro['N_min drawdown (RPM)']:.1f}", "Units": "RPM"},
+            {"Parameter": "Operating speed N", "Value": f"{n_rpm:.1f}", "Units": "RPM"},
+            {"Parameter": "N / N_min", "Value": f"{hydro['N/N_min drawdown']:.2f}", "Units": "–"},
+        ]
+    rows += [
+        {"Parameter": "Drawdown state", "Value": hydro["Drawdown state"], "Units": "–"},
+        {"Parameter": "Drawdown kLa (Dynochem, power only) A·ε^b", "Value": f"{hydro['kLa_drawdown_P (1/s)']:.3g}", "Units": "1/s"},
+    ]
+    if "N_min drawdown (RPM)" in hydro:
+        rows.append({"Parameter": "Drawdown kLa (Dynochem, power + submergence) C·ε^d·(H/D)^e",
+                     "Value": f"{hydro['kLa_drawdown (1/s)']:.3g}", "Units": "1/s"})
+    if "Drawdown rate (mol/s)" in hydro:
+        t_mt = hydro["Drawdown time t_mt (s)"]
+        rows += [
+            {"Parameter": "Drawdown mass-transfer rate kLa_c·V_L·C*", "Value": f"{hydro['Drawdown rate (mol/s)']:.3g}", "Units": "mol/s"},
+            {"Parameter": "Gas required N_mol = V_L·C*", "Value": f"{hydro['Gas required N_mol (mol)']:.3g}", "Units": "mol"},
+            {"Parameter": "Time for mass transfer t_mt",
+             "Value": f"{t_mt / 60.0:.3g}" if t_mt != float("inf") else "∞", "Units": "min"},
+            {"Parameter": "Minimum gas supply Q_g,min",
+             "Value": f"{hydro['Q_g,min (m³/s)'] * 60000.0:.3g}", "Units": "L/min"},
+        ]
+    return pd.DataFrame(rows, columns=TABLE_COLUMNS)
 
 
 def assessment_tables(hydro: dict, n_rpm: float, t_rxn: float, *, solids_on: bool,
@@ -64,10 +97,17 @@ def assessment_tables(hydro: dict, n_rpm: float, t_rxn: float, *, solids_on: boo
     reaction_on = "Da_macro" in hydro
     paths = []
     if gas_on and reaction_on:
-        paths.append(("Gas-liquid", hydro["kLa (1/s)"]))
+        if "kLa_drawdown (1/s)" in hydro:
+            paths.append(("Gas-liquid (free surface, Lamont–Scott)", hydro["kLa_surface (1/s)"]))
+            if hydro["kLa_drawdown (1/s)"] > 0:
+                paths.append(("Gas-liquid (headspace drawdown, Dynochem)",
+                              hydro["kLa_drawdown (1/s)"]))
+        else:
+            paths.append(("Gas-liquid (sparged, van 't Riet)", hydro["kLa (1/s)"]))
     if solids_on and reaction_on:
         paths.append(("Solid-liquid", kla_sl))
     mass_transfer = pd.DataFrame(rules.mass_transfer_screen(paths, t_rxn), columns=MT_COLUMNS)
+    gas = drawdown_table(hydro, n_rpm) if gas_on else pd.DataFrame(columns=TABLE_COLUMNS)
 
     hydro_df = pd.DataFrame(
         [{"Parameter": name, "Value": f"{hydro[key]:,.4g}", "Units": unit}
@@ -75,8 +115,7 @@ def assessment_tables(hydro: dict, n_rpm: float, t_rxn: float, *, solids_on: boo
 
     regime = rules.regime_label
     da_meso = hydro.get("Da_meso", 0.0)
-    gl_type = ("Gas–liquid mass transfer" if gas_on
-               else "Gas–liquid mass transfer (surface aeration)")
+    gl_type = f"Gas–liquid mass transfer — {hydro.get('Da_GL basis', 'free surface (Lamont–Scott)')}"
     dam_rows = []
     if reaction_on:
         dam_rows.append({"Type": "Macromixing (bulk blending)", "Damköhler": "Da_macro", "Value": f"{hydro['Da_macro']:.3g}", "Regime": regime(hydro["Da_macro"])})
@@ -117,7 +156,7 @@ def assessment_tables(hydro: dict, n_rpm: float, t_rxn: float, *, solids_on: boo
 
     return {"hydro": hydro_df,
             "damkohler": pd.DataFrame(dam_rows, columns=["Type", "Damköhler", "Value", "Regime"]),
-            "solids": solids, "heat": heat, "mass_transfer": mass_transfer,
+            "solids": solids, "heat": heat, "mass_transfer": mass_transfer, "gas": gas,
             "assessment": (f"**Assessment:** {hydro['Assessment']}" if reaction_on else
                            "**Assessment:** No reaction selected - Damköhler screening does "
                            "not apply (hydrodynamic assessment).")}

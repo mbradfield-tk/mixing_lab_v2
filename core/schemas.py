@@ -53,8 +53,13 @@ class ReactionSpec(Contract):
 class GasSpec(Contract):
     present: bool = Field(False, description="A gas phase is part of the process (headspace or "
                           "sparged); adds the gas-liquid rows to the assessment tables")
-    v_s_m_s: float = Field(0.0, ge=0, description="Superficial gas velocity (0 = surface aeration only)")
+    v_s_m_s: float = Field(0.0, ge=0, description="Superficial gas velocity (0 = headspace: surface "
+                           "aeration plus impeller gas drawdown)")
     coalescing: bool = True
+    self_aspirating: bool = Field(False, description="Headspace drawdown critical Froude number: "
+                                  "0.2 for a self-aspirating impeller, else 0.15 (vortexing)")
+    C_star_mol_L: float = Field(0.0, ge=0, description="Dissolved-gas saturation concentration C* "
+                                "(mol/L); > 0 adds the drawdown gas-demand values")
 
 
 class SolidsSpec(Contract):
@@ -141,11 +146,33 @@ class PointResult(Contract):
     avg_shear_stress_Pa: Num = _hydro("Avg shear stress (Pa)")
     edcf_W_kg_s: Num = _hydro("EDCF (W/kg/s)")
     volume_L: Num = _hydro("Volume (L)")
-    kLa_1_s: Num = _hydro("kLa (1/s)")
-    kLa_surface_1_s: Num = _hydro("kLa_surface (1/s)")
+    kLa_1_s: Num = _hydro("kLa (1/s)", "Sparged kLa, van 't Riet (1979); 0 without sparging")
+    kLa_surface_1_s: Num = _hydro("kLa_surface (1/s)", "Free-surface kLa, Lamont & Scott (1970): "
+                                  "transfer through the flat liquid surface; excludes impeller gas "
+                                  "drawdown (see kLa_drawdown_1_s)")
+    kLa_drawdown_1_s: Num = _hydro("kLa_drawdown (1/s)", "Headspace drawdown kLa_c (Dynochem §7) = C·(P/M)^d·"
+                                   "(H_sub/D)^e (power-only form without impeller positions); "
+                                   "0 below N_min; None without a headspace gas phase", None)
+    kLa_drawdown_P_1_s: Num = _hydro("kLa_drawdown_P (1/s)", "Headspace drawdown kLa_c (Dynochem §7) = "
+                                     "A·(P/M)^b (power input only)", None)
+    H_sub_m: Num = _hydro("H_sub (m)", "Submergence of the upper impeller (liquid height above "
+                          "its centre)", None)
+    D_upper_m: Num = _hydro("D_upper (m)", "Diameter of the upper submerged impeller", None)
+    N_min_drawdown_rpm: Num = _hydro("N_min drawdown (RPM)", "Minimum speed for headspace gas "
+                                     "drawdown, (Fr·g·H_sub/D²)^0.5", None)
+    N_over_N_min_drawdown: Num = _hydro("N/N_min drawdown", "", None)
+    drawdown_rate_mol_s: Num = _hydro("Drawdown rate (mol/s)", "Mass-transfer rate "
+                                      "kLa_c·V_L·C*", None)
+    drawdown_N_mol_gas: Num = _hydro("Gas required N_mol (mol)", "V_L·C*", None)
+    drawdown_t_mt_s: Num = _hydro("Drawdown time t_mt (s)", "N_mol,gas / mass-transfer rate", None)
+    Q_g_min_m3_s: Num = _hydro("Q_g,min (m³/s)", "Minimum gas supply (mt rate)·R·T/P", None)
     Da_macro: Num = _hydro("Da_macro", "Blend time / t_rxn (–); None without a reaction", None)
     Da_micro: Num = _hydro("Da_micro", "Engulfment time / t_rxn (–)", None)
-    Da_GL: Num = _hydro("Da_GL", "Gas–liquid: (1/kLa) / t_rxn (–)", None)
+    Da_GL: Num = _hydro("Da_GL", "Gas–liquid: (1/max kLa) / t_rxn (–); the kLa used is named in "
+                        "Da_GL_basis", None)
+    Da_GL_basis: str | None = _hydro("Da_GL basis", "kLa that sets Da_GL: 'sparged (van 't Riet)', "
+                                     "'free surface (Lamont–Scott)', 'headspace drawdown "
+                                     "(Dynochem)' or 'none'; None without a reaction", None)
     Da_SL: Num = _hydro("Da_SL", "Solid–liquid: (1/kLa_SL) / t_rxn (–)", None)
     assessment: str = _hydro("Assessment", "Text summary of the Damköhler regimes", "")
     N_js_rpm: Num = _hydro("N_js (RPM)", "Just-suspended speed, max(Zwietering, GMB)", None)
@@ -176,7 +203,20 @@ def core_key(field: str) -> str:
 
 
 CORE_KEYS = {core_key(f): f for f in PointResult.model_fields if f != "extra"}
-NUMERIC_FIELDS = [f for f in CORE_KEYS.values() if f != "assessment"]
+
+# Display labels naming the correlation behind each gas-liquid kLa result key.
+KLA_LABELS = {
+    "kLa (1/s)": "Sparged kLa, van 't Riet (1/s)",
+    "kLa_surface (1/s)": "Free-surface kLa, Lamont–Scott (1/s)",
+    "kLa_drawdown (1/s)": "Drawdown kLa, Dynochem (1/s)",
+    "kLa_drawdown_P (1/s)": "Drawdown kLa, Dynochem power only (1/s)",
+}
+
+
+def result_label(key: str) -> str:
+    """Display label of a core result key (the key itself when it has no special label)."""
+    return KLA_LABELS.get(key, key)
+NUMERIC_FIELDS = [f for f in CORE_KEYS.values() if f not in ("assessment", "Da_GL_basis")]
 
 
 class _NeedsParameters(Contract):
@@ -283,6 +323,8 @@ class AssessmentTables(Contract):
     mass_transfer: list[Row]
     solids: list[Row]
     heat: list[Row]
+    gas: list[Row] = Field(default_factory=list, description="Headspace gas drawdown (Dynochem "
+                           "section 7); empty without a gas phase")
     assessment: str = Field(description="Markdown")
     applicability: str = Field(description="Markdown: correlation applicability checks")
 

@@ -325,7 +325,7 @@ $$
 | $1$–$10$ | Mixing- or transfer-sensitive |
 | $> 10$ | Strongly mixing- or transfer-limited |
 
-The bands are order-of-magnitude screening thresholds. $Da_{GL}$ uses the larger of the sparged and free-surface $k_La$; $Da_{GL}$ and $Da_{SL}$ are zero when that phase is absent.
+The bands are order-of-magnitude screening thresholds. $Da_{GL}$ uses the largest of the sparged, free-surface and headspace-drawdown $k_La$, and the Vessel Assessment names the one used; $Da_{GL}$ and $Da_{SL}$ are zero when that phase is absent.
 
 Sources:
 - Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 13
@@ -344,7 +344,7 @@ $$
 | Coalescing (pure liquids) | 0.026 | 0.4 | 0.5 |
 | Non-coalescing (electrolytes) | 0.002 | 0.7 | 0.2 |
 
-$P/V$ in W/m³ and the superficial gas velocity $v_s$ in m/s give $k_La$ in 1/s. The app uses the ungassed $P/V$, which overestimates $k_La$ when gassing lowers the power. The fitted range is $V$ = 0.002–4.4 m³ and $P/V$ = 500–10 000 W/m³ (±20–40 %), so lab vessels below 500 W/m³ are an extrapolation. No sparging means $k_La = 0$.
+$P/V$ in W/m³ and the superficial gas velocity $v_s$ in m/s give $k_La$ in 1/s; it is reported as **Sparged kLa (van 't Riet)** (`kLa`). The app uses the ungassed $P/V$, which overestimates $k_La$ when gassing lowers the power. The fitted range is $V$ = 0.002–4.4 m³ and $P/V$ = 500–10 000 W/m³ (±20–40 %), so lab vessels below 500 W/m³ are an extrapolation. No sparging means $k_La = 0$.
 
 Sources:
 - van 't Riet, K. (1979). Review of measuring methods and results in non-viscous gas–liquid mass transfer in stirred vessels. [*Ind. Eng. Chem. Process Des. Dev.*](https://doi.org/10.1021/i260071a001) 18(3), 357–364
@@ -362,10 +362,58 @@ $$
 | CO₂, N₂ | 1.9 × 10⁻⁹ |
 | H₂ | 4.5 × 10⁻⁹ |
 
-Headspace transfer through the flat free surface. This is the eddy-cell surface-renewal model.
+Headspace transfer through the flat free surface. This is the eddy-cell surface-renewal model. It is reported as **Free-surface kLa (Lamont–Scott)** (`kLa_surface`) and does not include gas drawn down by the impeller, which is reported separately as the drawdown kLa (Dynochem).
 
 Sources:
 - Lamont, J.C. & Scott, D.S. (1970). An eddy cell model of mass transfer into the surface of a turbulent liquid. [*AIChE J.*](https://doi.org/10.1002/aic.690160403) 16(4), 513–519
+
+## Headspace gas drawdown kLa (Dynochem)
+Used in: Vessel Assessment
+
+$$
+k_La_c = C\,\varepsilon^{d}\left(\frac{H_{sub}}{D}\right)^{e} \quad (N \ge N_{min}), \qquad \varepsilon = \frac{P}{M}
+$$
+
+The upper submerged impeller draws gas down from the headspace once the speed passes $N_{min}$. Below $N_{min}$ no gas is drawn down: the drawdown $k_La_c$ is 0 and only the free-surface $k_La$ applies.
+
+$$
+N_{min} = \left(\frac{Fr\,g\,H_{sub}}{D^2}\right)^{0.5}
+$$
+
+$$
+k_La_c = A\,\varepsilon^{b} \quad \text{(power input only)}
+$$
+
+If you enter the saturation concentration $C^*$, the app also works out the gas demand, assuming the rate is controlled by mass transfer:
+
+$$
+\dot n = k_La_c\,V_L\,C^*, \qquad N_{mol,gas} = V_L\,C^*, \qquad t_{mt} = \frac{N_{mol,gas}}{\dot n}, \qquad Q_{g,min} = \frac{\dot n\,R\,T}{P}
+$$
+
+| Symbol | Description | Units |
+|---|---|---|
+| $\varepsilon = P/M$ | Power input (ungassed; the actual input is lower) per unit liquid mass | W/kg |
+| $H_{sub}$ | Submergence of the upper impeller: liquid height above its centre (above its underside when the blade height is not recorded) | m |
+| $D$ | Diameter of the upper submerged impeller | m |
+| $Fr$ | Critical Froude number $N^2D^2/(g\,H_{sub})$: 0.15 for vortexing systems, 0.2 for self-aspirating impellers | – |
+| $A,\ b$ | 0.07, 0.53 | – |
+| $C,\ d,\ e$ | 0.07, 0.56, 0.08 | – |
+| $C^*$ | Dissolved-gas saturation concentration (entered in mol/L) | mol/m³ |
+| $V_L$ | Liquid volume | m³ |
+| $T,\ P$ | Vessel temperature and pressure | K, Pa |
+| $\dot n$ | Gas mass-transfer rate | mol/s |
+| $t_{mt}$ | Time to transfer $N_{mol,gas}$ (equals $1/k_La_c$) | s |
+| $Q_{g,min}$ | Minimum gas supply rate at vessel conditions | m³/s |
+
+It is reported as **Drawdown kLa (Dynochem)** (`kLa_drawdown`), separately from the free-surface kLa (Lamont–Scott, `kLa_surface`); $Da_{GL}$ uses the larger and the app names the one used. The reported drawdown $k_La_c$ uses the power-and-submergence form. The power-only form is shown alongside it. Without recorded impeller clearances $N_{min}$ cannot be worked out, so only the power-only form is reported. The drawdown is calculated only for headspace gas ($v_s = 0$), not for sparged vessels.
+
+No widely validated correlation exists for either $N_{min}$ or $k_La_c$. The constants are fitted to headspace-gassing data from several sources, so use the values for estimation only. Measuring $N_{min}$ and $k_La$ in the actual vessel is more reliable.
+
+Sources:
+- Scale-up Systems Ltd. *Equations Reference for Mixing and Heat Transfer Calculations in Dynochem*, §7 Gas-Liquid Drawdown Mixing Calculations. The second $k_La_c$ form is written here with $C, d, e$; the reference reuses $A, b$ in that form.
+- Evans, G.M., Rielly, C.D., Davidson, J.F. & Carpenter, K.J. (1990). A fundamental study of gas-inducing impeller design. *IChemE Symp. Ser.* 121, 137–152
+- Forrester, S.E., Rielly, C.D. & Carpenter, K.J. (1998). Gas-inducing impeller design and performance characteristics. *Chem. Eng. Sci.* 53(4), 603–615
+- Deeth, B.P., Penney, W.R. & Reeder, M.F. (2000). Gas dispersion from vessel headspace: experimental scale-up studies to maintain kLa constant. AIChE Annual Meeting, Los Angeles, Session 178
 
 ## Solid–liquid mass transfer
 Used in: Vessel Assessment, Vessel Comparison

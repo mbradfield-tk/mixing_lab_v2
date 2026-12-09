@@ -216,7 +216,7 @@ COLUMN_LABELS: dict[str, str] = {
     "Np": "Power Number",
     "Nq": "Flow Number",
     "N_rpm_min": "Min Speed [rpm]",
-    "N_rpm_max": "Max Speed [rpm]",
+    "N_rpm_max": "Max Stir Speed [rpm]",
     "N_rps": "Speed [rps]",
     "V_L_min": "Min Volume [L]",
     "V_L_max": "Max Volume [L]",

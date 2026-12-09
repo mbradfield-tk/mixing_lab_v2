@@ -1532,12 +1532,25 @@ input.computed {
   margin-top: 12px;
 }
 
+.explore-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 20px;
+}
+
+.explore-bar > label,
+.explore-bar > .multi-select {
+  flex: 0 1 340px;
+  min-width: 240px;
+}
+
 .explore-top {
   display: grid;
-  grid-template-columns: minmax(300px, 5fr) minmax(320px, 6fr);
+  grid-template-columns: minmax(280px, 2fr) minmax(320px, 3fr);
   gap: 20px;
-  margin-top: 12px;
-  align-items: stretch;
+  margin-top: 8px;
+  align-items: start;
 }
 
 @media (max-width: 900px) {
@@ -1559,59 +1572,74 @@ input.computed {
   border-radius: 8px;
 }
 
+/* Spec sheet: grouped label-over-value cells, several per row */
 .spec-panel {
-  display: flex;
-  flex-direction: column;
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow: hidden;
-  max-height: 480px;
 }
 
 .spec-panel header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
+  padding: 8px 14px;
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
 
 .spec-panel header h3 {
-  margin: 0 0 4px;
-}
-
-.spec-list {
   margin: 0;
-  overflow-y: auto;
-  flex: 1;
 }
 
-.spec-list div {
-  display: grid;
-  grid-template-columns: minmax(140px, 1fr) minmax(120px, 1.2fr);
-  gap: 12px;
-  padding: 6px 14px;
+/* The group name sits beside its cells and wraps above them when the panel is narrow. */
+.spec-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--border);
 }
 
-.spec-list div:nth-child(even) {
-  background: #fafafa;
+.spec-group:last-child {
+  border-bottom: none;
 }
 
-.spec-list dt {
+.spec-group h4 {
+  flex: 0 0 100px;
+  margin: 2px 0 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
-.spec-list dd {
+.spec-group dl {
+  flex: 1 1 260px;
+  min-width: 0;
   margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(124px, 1fr));
+  gap: 8px 12px;
+}
+
+.spec-group .wide {
+  grid-column: 1 / -1;
+}
+
+.spec-group dt {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.spec-group dd {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.3;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.spec-list .derived dt::after {
+.spec-group .derived dt::after {
   content: "calc";
   margin-left: 6px;
   padding: 0 6px;
@@ -2537,7 +2565,6 @@ button.link-btn {
 }
 
 :root[data-theme="dark"] .prop-table tr:hover td,
-:root[data-theme="dark"] .spec-list div:nth-child(even),
 :root[data-theme="dark"] .phase-panel,
 :root[data-theme="dark"] .sub-section,
 :root[data-theme="dark"] .eq-entry .tex-display {

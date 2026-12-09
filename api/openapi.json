@@ -10545,6 +10545,32 @@
         ]
       }
     },
+    "/api/v1/media/vessels": {
+      "get": {
+        "operationId": "vessel_media_index_api_v1_media_vessels_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Vessel Media Index Api V1 Media Vessels Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Best 3D model / image of every vessel that has one, by name",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
     "/api/v1/media/vessels/{name}": {
       "get": {
         "operationId": "vessel_media_api_v1_media_vessels__name__get",

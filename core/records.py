@@ -69,6 +69,16 @@ def reactor_id(name: str) -> str:
     return "" if row.empty else str(row.get("reactor_id", "") or "")
 
 
+def reactor_ids() -> dict[str, str]:
+    """{reactor_name: reactor_id} for every named vessel (blank ID -> "")."""
+    df = fresh_csv(REACTORS_CSV, ["reactor_name", "reactor_id"])
+    out: dict[str, str] = {}
+    for name, rid in zip(df["reactor_name"], df["reactor_id"]):
+        if pd.notna(name) and str(name).strip():
+            out.setdefault(str(name), "" if pd.isna(rid) else str(rid))
+    return out
+
+
 def fluid_props(name: str, T_C: float, P_atm: float = 1.0) -> dict:
     """{rho, mu, D_mol, sigma, in_range, note} for a library solvent at (T, P) or a custom fluid."""
     if is_known_solvent(name):

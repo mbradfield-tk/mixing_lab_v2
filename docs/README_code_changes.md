@@ -714,3 +714,12 @@ Code docstrings were corrected: the blend-time form, the ε_max / mesomixing / E
   - The "H full" callout is a single leader that is kept clear of the fill label.
   - Fill volumes show three significant figures (0.07 L had shown as "0.1 L").
 - **Fix:** the vortex liquid surface is now clipped to the top-head outline. On domed heads it had been drawn outside the vessel.
+
+**16u. Vessel Database: Database Explorer cards.**
+
+- **Database Explorer:** a new block below *Database* shows every vessel as a card, grouped under an "Owner - Location" heading (`owner`, `location`; A–Z). When one of the two is blank the heading is the other; vessels with neither go under "Unspecified", last. Each group is collapsible, open by default, and shows its vessel count. A card has the vessel name, a small 3D view (or the vessel image, or a "No image or 3D model" placeholder) and three facts: max volume (`V_L_max`), impeller count and scale ("–" when blank).
+- **Click to explore:** clicking a card (or pressing Enter on its name) selects that vessel in the Vessel Explorer (`?vessel=`) and scrolls to it; the selected card is outlined. A drag that rotates the 3D model does not count as a click. The selected vessel is now resolved once in `VesselDatabase` and passed to both blocks.
+- **Card viewer:** `VesselViewer` has a `compact` mode for grids. The model is fetched only when its card scrolls into view (`loading="lazy"`), does not auto-rotate, and has zoom disabled so the mouse wheel scrolls the page; drag still rotates it.
+- **API (additive):** `GET /api/v1/media/vessels` returns `{vessel name: media}` for every vessel that has a model or image, so the grid needs one request instead of one per vessel. Vessels without media are omitted. `core.records.reactor_ids` supplies the name → reactor ID map.
+- **Rename:** the "Explore Vessel" block is now titled **Vessel Explorer**.
+- **Tests:** `groupVessels` / `cardFacts` in `VesselDatabase.test.ts`; the media index in `tests/test_api.py`.

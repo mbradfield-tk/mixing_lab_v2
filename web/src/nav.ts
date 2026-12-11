@@ -1,14 +1,10 @@
-/** Sidebar entries, in the Taipy menu order. Pages without a React `path` still live
- * in the Taipy app and open there until they are migrated. */
-export const TAIPY_URL: string =
-  (import.meta.env.VITE_TAIPY_URL as string | undefined) ?? "http://127.0.0.1:5000";
-
+/** Sidebar entries, in menu order. */
 export interface NavItem {
   key: string;
   label: string;
   /** Shorter sidebar name; defaults to ``label`` (used in page links). */
   menu?: string;
-  path?: string;
+  path: string;
 }
 
 export const NAV: NavItem[] = [
@@ -38,4 +34,3 @@ export const menuIcon = (key: string, px = 96): string => `/api/v1/media/icons/$
 
 export const logoUrl = (px = 96): string => menuIcon("logo", px);
 
-export const taipyHref = (key: string): string => `${TAIPY_URL.replace(/\/$/, "")}/${key}`;

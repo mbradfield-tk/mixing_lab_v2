@@ -18,6 +18,26 @@ describe("buildPlan", () => {
     expect("body" in off && off.body.fed_batch_volumes_L).toEqual([]);
   });
 
+  it("asks for the impeller diameter only when the vessel record has none", () => {
+    expect(buildPlan(inputs, true)).toEqual({ error: "The impeller diameter of R1 is not recorded — enter it below." });
+    expect(buildPlan({ ...inputs, dImp: "0" }, true)).toEqual({ error: "Impeller diameter must be greater than 0 m." });
+    const entered = buildPlan({ ...inputs, dImp: "0.05" }, true);
+    expect("body" in entered && entered.body.D_imp_m).toBe(0.05);
+    // A leftover entry is not sent for a vessel that has its own diameter.
+    const recorded = buildPlan({ ...inputs, dImp: "0.05" });
+    expect("body" in recorded && "D_imp_m" in recorded.body).toBe(false);
+  });
+
+  it("reports unusable feed and ratio inputs instead of defaulting them", () => {
+    expect(buildPlan({ ...inputs, feedVolume: "" })).toEqual({ error: "Enter a number for Total feed volume." });
+    expect(buildPlan({ ...inputs, feedRate: "0" })).toEqual({ error: "Feed rate must be greater than 0." });
+    expect(buildPlan({ ...inputs, mid: "-1" })).toEqual({ error: "Mid dissipation ratio must be greater than 0." });
+    // The basis not in use (greyed out) does not block the plan.
+    const byTime = buildPlan({ ...inputs, feedBasis: "time", feedRate: "" });
+    expect("body" in byTime && [byTime.body.feed_rate_mL_min, byTime.body.feed_time_min]).toEqual([5, 20]);
+    expect(buildPlan({ ...inputs, feedBasis: "time", feedTime: "" })).toEqual({ error: "Enter a number for Feed time." });
+  });
+
   it("scopes test validity like the Taipy invalidation rules", () => {
     const body = (i = inputs) => (buildPlan(i) as { body: Parameters<typeof testKey>[0] }).body;
     const kpis = { 1: [seedKpi()], 2: [seedKpi()], 3: [seedKpi()] };
@@ -36,7 +56,7 @@ describe("KPI rows", () => {
       [row({ name: "Yield", unit: "%", low: "80", centre: "90", high: "95", stdDev: "0.5" }), row({ low: "1" }), row({})],
       COLS,
     );
-    expect(c.kpis).toEqual([{ name: "Yield", unit: "%", low: 80, centre: 90, high: 95, std_dev: 0.5, replicates: null }]);
+    expect(c.kpis).toEqual([{ name: "Yield", unit: "%", low: 80, centre: 90, high: 95, std_dev: 0.5 }]);
     expect(c.incomplete).toEqual(["KPI (missing Centre, High speed)"]);
     expect(kpiWarning(c)).toEqual({ block: false, text: "Skipped incomplete KPI row(s): KPI (missing Centre, High speed)." });
     expect(kpiWarning(completeKpis([row({ centre: "0" })], COLS))).toEqual({

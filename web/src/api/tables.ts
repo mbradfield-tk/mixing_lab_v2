@@ -49,8 +49,12 @@ export function useTable(table: TableKey, search: Search = { q: "" }) {
   });
 
   // Refresh this table's records everywhere (e.g. the blend component list); labels never change.
-  const onSuccess = () =>
-    qc.invalidateQueries({ queryKey: ["table", table], predicate: (q) => q.queryKey[2] !== "columns" });
+  const onSuccess = () => {
+    // Drawings, fill levels and media are derived from the vessel records.
+    if (table === "vessels")
+      for (const key of ["vessel-drawing", "vessel-fill", "vessel-media"]) void qc.invalidateQueries({ queryKey: [key] });
+    return qc.invalidateQueries({ queryKey: ["table", table], predicate: (q) => q.queryKey[2] !== "columns" });
+  };
 
   const create = useMutation({
     mutationFn: async (data: Row) => unwrap(await api.POST(LIST(table), { body: data })) as Row,

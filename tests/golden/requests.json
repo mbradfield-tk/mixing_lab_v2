@@ -92,7 +92,8 @@
    "D_tank_m": 0.05,
    "D_imp_m": 0.03,
    "Np": 1.27,
-   "Nq": 0.79
+   "Nq": 0.79,
+   "wall_thickness_mm": 5.0
   }
  },
  "va_env_params": [
@@ -614,7 +615,8 @@
     "D_tank_m": 0.05,
     "D_imp_m": 0.03,
     "Np": 1.27,
-    "Nq": 0.79
+    "Nq": 0.79,
+    "wall_thickness_mm": 5.0
    }
   },
   "envelope_parameters": [
@@ -749,8 +751,7 @@
     "low": 90.0,
     "centre": 100.0,
     "high": 112.0,
-    "std_dev": null,
-    "replicates": null
+    "std_dev": null
    }
   ],
   "test2": [
@@ -760,8 +761,7 @@
     "low": 95.0,
     "centre": 100.0,
     "high": 108.0,
-    "std_dev": null,
-    "replicates": null
+    "std_dev": null
    }
   ],
   "test3": [
@@ -771,8 +771,7 @@
     "low": 100.0,
     "centre": 100.0,
     "high": 101.0,
-    "std_dev": null,
-    "replicates": null
+    "std_dev": null
    }
   ],
   "project": {
@@ -799,7 +798,7 @@
   "d_hyd_jacket_m": 0.05,
   "m_dot_jacket_kg_s": 1.0,
   "wall_material": null,
-  "wall_thickness_mm": null,
+  "wall_thickness_mm": 5.0,
   "lining_material": "None",
   "fouling_m2K_W": 0.0002,
   "include_agitator": true,
@@ -839,7 +838,7 @@
   "d_hyd_jacket_m": 0.05,
   "m_dot_jacket_kg_s": 1.0,
   "wall_material": null,
-  "wall_thickness_mm": null,
+  "wall_thickness_mm": 5.0,
   "lining_material": "None",
   "fouling_m2K_W": 0.0002,
   "include_agitator": true,

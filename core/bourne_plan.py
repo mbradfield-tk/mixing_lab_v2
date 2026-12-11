@@ -40,10 +40,20 @@ class BourneSystem:
     n_max: float = 0.0
     D_tank: float = 0.0
     H_liquid: float = 0.0
+    # (Np, D) of the other impellers below the liquid surface at V_L: they add to the power.
+    extra_impellers: tuple[tuple[float, float], ...] = ()
 
     @property
     def V_m3(self) -> float:
         return self.V_L / 1000.0
+
+    @property
+    def Np_power(self) -> float:
+        """Power number of the whole agitator referred to impeller 1's diameter:
+        P = Np_power * rho * N^3 * D_imp^5 is the sum over the submerged impellers."""
+        if self.D_imp <= 0:
+            return self.Np
+        return self.Np + sum(np_i * (d_i / self.D_imp) ** 5 for np_i, d_i in self.extra_impellers)
 
     @property
     def nu(self) -> float:
@@ -59,7 +69,7 @@ def n_for_pm(pm_wkg: float, V_m3: float, Np: float, D: float) -> float:
 
 def specific_power(sys: BourneSystem, n_rps: float) -> float:
     """P/m (W/kg) at a given speed."""
-    P = impeller_power(sys.Np, sys.rho, n_rps, sys.D_imp)
+    P = impeller_power(sys.Np_power, sys.rho, n_rps, sys.D_imp)
     return power_per_volume(P, sys.V_m3) / sys.rho if (sys.V_m3 > 0 and sys.rho > 0) else 0.0
 
 
@@ -72,16 +82,16 @@ def center_point(sys: BourneSystem, mode: CenterMode, pm_custom: float,
     if mode == CenterMode.CUSTOM_RPM:
         n_rpm = max(rpm_custom, 1e-9)
         pm = specific_power(sys, n_rpm / 60.0)
-        P = impeller_power(sys.Np, sys.rho, n_rpm / 60.0, sys.D_imp)
+        P = impeller_power(sys.Np_power, sys.rho, n_rpm / 60.0, sys.D_imp)
         source, p_v = CenterMode.CUSTOM_RPM, power_per_volume(P, sys.V_m3) / 1000
     elif mode == CenterMode.CUSTOM_PM:
         pm = max(pm_custom, 0.0)
         source, p_v = CenterMode.CUSTOM_PM, None
-        n_rpm = n_for_pm(pm, sys.V_m3, sys.Np, sys.D_imp) * 60.0
+        n_rpm = n_for_pm(pm, sys.V_m3, sys.Np_power, sys.D_imp) * 60.0
     else:
         pm = DEFAULT_CENTER_PM
         source, p_v = CenterMode.DEFAULT, None
-        n_rpm = n_for_pm(pm, sys.V_m3, sys.Np, sys.D_imp) * 60.0
+        n_rpm = n_for_pm(pm, sys.V_m3, sys.Np_power, sys.D_imp) * 60.0
     in_range = (n_min <= n_rpm <= n_max) if (n_max > 0 and source != CenterMode.CUSTOM_PM) else None
     return {"source": source, "pm": pm, "n_rpm": n_rpm, "P_V_W_L": p_v,
             "n_min": n_min, "n_max": n_max, "in_range": in_range}
@@ -116,14 +126,14 @@ def test1_conditions(sys: BourneSystem, pm_center: float) -> list[dict]:
     """Raw Test 1 conditions (0.1× / 1× / 10× centre P/m) after clamping to the RPM range."""
     rows = []
     for label, factor in T1_CONDITIONS:
-        n_rpm = n_for_pm(pm_center * factor, sys.V_m3, sys.Np, sys.D_imp) * 60.0
+        n_rpm = n_for_pm(pm_center * factor, sys.V_m3, sys.Np_power, sys.D_imp) * 60.0
         note = ""
         if sys.n_max > 0 and n_rpm > sys.n_max:
             n_rpm, note = sys.n_max, " (clamped to N_max)"
         if sys.n_min > 0 and n_rpm < sys.n_min:
             n_rpm, note = sys.n_min, " (clamped to N_min)"
         n_rps = n_rpm / 60.0
-        P = impeller_power(sys.Np, sys.rho, n_rps, sys.D_imp)
+        P = impeller_power(sys.Np_power, sys.rho, n_rps, sys.D_imp)
         eps = power_per_volume(P, sys.V_m3) if sys.V_m3 > 0 else 0.0
         eps_kg = eps / sys.rho if sys.rho > 0 else 0.0
         rows.append({
@@ -144,7 +154,7 @@ def test1_speed_limit_warning(sys: BourneSystem, pm_center: float) -> str:
     """Markdown alert listing Test 1 conditions whose speed hits the vessel's min / max RPM ('' if none)."""
     hits = []
     for label, factor in T1_CONDITIONS:
-        target = n_for_pm(pm_center * factor, sys.V_m3, sys.Np, sys.D_imp) * 60.0
+        target = n_for_pm(pm_center * factor, sys.V_m3, sys.Np_power, sys.D_imp) * 60.0
         if sys.n_max > 0 and target > sys.n_max:
             bound, limit = "maximum", sys.n_max
         elif sys.n_min > 0 and target < sys.n_min:
@@ -164,7 +174,7 @@ def test1_speed_limit_warning(sys: BourneSystem, pm_center: float) -> str:
 
 def centerpoint_metrics(sys: BourneSystem, pm_center: float) -> dict:
     """Hydrodynamics at the (unclamped) Test 1 centre point, for the report."""
-    n_rps = n_for_pm(pm_center, sys.V_m3, sys.Np, sys.D_imp)
+    n_rps = n_for_pm(pm_center, sys.V_m3, sys.Np_power, sys.D_imp)
     eps_kg = specific_power(sys, n_rps)
     return {
         "N (RPM)": n_rps * 60.0,
@@ -197,7 +207,7 @@ def speed_setpoints(sys: BourneSystem, pm_center: float,
     for label, vol in steps:
         row = {"Step": label, "Volume (L)": vol}
         for col, pm in targets:
-            n_rpm = n_for_pm(pm, vol / 1000.0, sys.Np, sys.D_imp) * 60.0
+            n_rpm = n_for_pm(pm, vol / 1000.0, sys.Np_power, sys.D_imp) * 60.0
             clamped = False
             if sys.n_max > 0 and n_rpm > sys.n_max:
                 n_rpm, clamped = sys.n_max, True
@@ -227,7 +237,7 @@ def test2_conditions(feed_volume_mL: float, by_rate: bool, rate_mL_min: float,
 def test3_conditions(sys: BourneSystem, pm_center: float,
                      ratios: list[tuple[str, float]]) -> list[dict]:
     """Local dissipation and micromixing time at each feed location (ε_loc = ratio·ε_avg)."""
-    eps_avg = specific_power(sys, n_for_pm(pm_center, sys.V_m3, sys.Np, sys.D_imp))
+    eps_avg = specific_power(sys, n_for_pm(pm_center, sys.V_m3, sys.Np_power, sys.D_imp))
     rows = []
     for loc, ratio in ratios:
         ratio = max(ratio, 1e-9)
@@ -249,7 +259,7 @@ def t1_speed_plan(sys: BourneSystem, pm_center: float, v_min: float, v_max: floa
     vols = np.linspace(v_min, v_max, n_pts)
 
     def rpm_at(pm, v_l):
-        return n_for_pm(pm, v_l / 1000.0, sys.Np, sys.D_imp) * 60.0
+        return n_for_pm(pm, v_l / 1000.0, sys.Np_power, sys.D_imp) * 60.0
 
     adj = [v for v in adj_volumes if v > 0]
     return {
@@ -271,7 +281,7 @@ def t2_report_conditions(sys: BourneSystem, pm_center: float, feed_volume_mL: fl
                       ("Fast (3x rate)", feed_time_min / 3.0)):
         rows.append({"Condition": label, "Feed time (min)": tf,
                      "Flow rate (mL/min)": feed_volume_mL / tf if tf > 0 else 0.0})
-    return {"N_RPM": n_for_pm(pm_center, sys.V_m3, sys.Np, sys.D_imp) * 60.0,
+    return {"N_RPM": n_for_pm(pm_center, sys.V_m3, sys.Np_power, sys.D_imp) * 60.0,
             "feed_vol_mL": feed_volume_mL, "feed_location": "Held constant (centerpoint)",
             "rows": rows}
 
@@ -287,7 +297,7 @@ def t3_location_ratios(surface: float, mid: float, impeller: float) -> list[tupl
 def t3_report_conditions(sys: BourneSystem, pm_center: float,
                          ratios: list[tuple[str, float]], feed_time_min: float) -> dict:
     """Test 3 local dissipation per feed location (ε_loc = ratio·ε_avg) for the PDF report."""
-    n_rps = n_for_pm(pm_center, sys.V_m3, sys.Np, sys.D_imp)
+    n_rps = n_for_pm(pm_center, sys.V_m3, sys.Np_power, sys.D_imp)
     eps_avg = specific_power(sys, n_rps)
     rows = []
     for loc, ratio in ratios:

@@ -32,7 +32,7 @@ def test_complete_row_with_blank_noise_columns_assesses_normally():
 def test_noise_columns_exist_in_fresh_table_and_suppress_small_signals():
     df = kpi.new_kpi_df(1)
     assert set(kpi.NOISE_COLUMNS) <= set(df.columns)
-    df.loc[0, ["Low speed", "Centre", "High speed", "Std dev", "Replicates"]] = [95.0, 100.0, 105.0, 4.0, 3]
+    df.loc[0, ["Low speed", "Centre", "High speed", "Std dev"]] = [95.0, 100.0, 105.0, 4.0]
     res = kpi.assess_kpis(df, 1)
     assert res["status"] == "not_sensitive"
     assert res["table"].loc[0, "Sensitive?"] == "No (within noise)"

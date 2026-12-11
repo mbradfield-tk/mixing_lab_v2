@@ -11,12 +11,12 @@ import { StatGrid, TableDetails, statsFromRows } from "../components/Insights";
 import { NoticeBar, useNotice } from "../components/Notice";
 import { PropertyTable } from "../components/PropertyTable";
 import { ResultTable } from "../components/ResultTable";
-import { Card, ErrorNote, PageTitle } from "../components/ui";
-import { useDebounced } from "../hooks";
+import { Card, ComputeStatus, ErrorNote, PageLink, PageTitle } from "../components/ui";
+import { useAutoCompute, useDebounced, useSequence } from "../hooks";
 import { mergeKnown, usePageRef, usePageState, type CaseFile } from "../state/pageState";
 import { asOrder, downloadBlob, sliderStep } from "./assessment/model";
 import {
-  INITIAL, MODES, MODE_HINT, adiabaticText, agitatorText, buildBody, colorLimits, heatStatus, kpiRows,
+  INITIAL, MODES, MODE_HINT, adiabaticText, agitatorText, buildBody, colorLimits, heatStatus, isLined, kpiRows,
   reactionStatus, sweepRange, type HeatBody, type Inputs, type Mode, type SweepKey,
 } from "./heat/model";
 
@@ -29,6 +29,8 @@ const num = (v: unknown, fallback: number) => {
   return Number.isFinite(x) ? x : fallback;
 };
 const md = (text: string) => <ReactMarkdown>{text}</ReactMarkdown>;
+/** A vessel-record value, blank (for the user to enter) when it is not recorded. */
+const recorded = (v: number | null | undefined) => (v === null || v === undefined ? "" : String(v));
 
 type Last =
   | { mode: "heat"; key: string; body: HeatBody; result: HeatResult; figures: Figures }
@@ -70,40 +72,49 @@ export function HeatTransfer() {
   }
 
   // --- loaders (each mirrors a Taipy on_change handler) -----------------------
-  async function loadReactor(name: string, keepInputs = false) {
+  // ``imported`` (a case file's inputs) is applied together with the vessel's ranges, so the
+  // knob / fader do not clamp it to the previously selected vessel's range.
+  async function loadReactor(name: string, keepInputs = false, imported?: Inputs) {
+    const current = begin("reactor");
     const d = unwrap(await api.GET("/api/v1/heat-transfer/defaults/{name}", { params: { path: { name } } }));
+    if (!current()) return;
     const r = { N_rpm_range: d.N_rpm_range, V_L_range: d.V_L_range };
     setRanges(r);
+    if (imported) setInputs(imported);
     if (keepInputs) return;
     setInputs((i) => {
       const next: Inputs = {
         ...i,
         reactor: name,
-        d_tank: String(d.D_tank_m),
-        d_imp: String(d.D_imp_m),
+        d_tank: recorded(d.D_tank_m),
+        d_imp: recorded(d.D_imp_m),
         n_rpm: String(d.N_rpm),
         np_in: String(d.Np),
         v_l: String(d.V_L),
-        a_ht: String(d.A_ht_m2),
+        a_ht: recorded(d.A_ht_m2),
         wallMaterial: d.wall_material,
-        wall_k: String(d.wall_k_W_mK),
-        wall_thickness_mm: String(d.wall_thickness_mm),
+        wall_k: recorded(d.wall_k_W_mK),
+        wall_thickness_mm: recorded(d.wall_thickness_mm),
         liningMaterial: d.lining_material,
-        lining_k: String(d.lining_k_W_mK),
-        lining_thickness_mm: String(d.lining_thickness_mm),
+        lining_k: recorded(d.lining_k_W_mK),
+        lining_thickness_mm: recorded(d.lining_thickness_mm),
       };
       return { ...next, ...sweepDefaults(next, r) };
     });
   }
 
   async function loadFluid(name: string, tStart: string) {
+    const current = begin("fluid");
     const p = unwrap(await api.GET("/api/v1/fluids/thermal", { params: { query: { name, T_C: num(tStart, 25) } } }));
+    if (!current()) return;
     set({ fluid: name, rho: String(p.rho_kg_m3), mu: String(p.mu_Pa_s), cp: String(p.cp_J_kgK), k_fluid: String(p.k_W_mK) });
   }
 
   async function loadReaction(name: string) {
     if (!name) return;
+    const current = begin("reaction");
     const r = unwrap(await api.GET("/api/v1/reactions/{name}", { params: { path: { name } } })) as Row;
+    if (!current()) return;
     setInputs((i) => ({
       ...i,
       reaction: name,
@@ -114,34 +125,42 @@ export function HeatTransfer() {
     }));
   }
 
-  async function updateArea(vL: string) {
-    const v = num(vL, Number.NaN);
+  async function updateArea() {
+    const v = num(inputs.v_l, Number.NaN);
     const d = num(inputs.d_tank, Number.NaN);
     if (!(v > 0) || !(d > 0) || !inputs.reactor) return;
+    const current = begin("area");
     const res = unwrap(
       await api.GET("/api/v1/heat-transfer/area", { params: { query: { reactor: inputs.reactor, D_tank_m: d, V_L: v } } }),
     );
-    set({ a_ht: String(res.A_ht_m2) });
+    if (current()) set({ a_ht: String(res.A_ht_m2) });
   }
 
   const report = (p: Promise<unknown>) => void p.catch((e: Error) => setNotice({ kind: "error", text: e.message }));
+  const begin = useSequence();
 
   async function importCase(file: CaseFile) {
     const next = mergeKnown(INITIAL, file.inputs);
-    setInputs(next);
     if (MODES.some((m) => m.code === file.mode)) setMode(file.mode as Mode);
-    if (next.reactor) await loadReactor(next.reactor, true);
+    if (next.reactor) {
+      try {
+        await loadReactor(next.reactor, true, next);
+      } catch (e) {
+        setInputs(next);
+        throw e;
+      }
+    } else setInputs(next);
   }
 
-  // Re-derive the jacket area once a user-set volume settles.
+  // Re-derive the jacket area once a user-set volume or tank diameter settles.
   const areaPending = useRef(false);
-  const vSettled = useDebounced(inputs.v_l, 400);
+  const areaSettled = useDebounced(`${inputs.v_l}|${inputs.d_tank}`, 400);
   useEffect(() => {
-    if (!areaPending.current) return;
+    if (!areaPending.current || areaSettled !== `${inputs.v_l}|${inputs.d_tank}`) return;
     areaPending.current = false;
-    report(updateArea(vSettled));
+    report(updateArea());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [vSettled]);
+  }, [areaSettled]);
 
   const initialised = usePageRef("initialised", false);
   useEffect(() => {
@@ -161,8 +180,10 @@ export function HeatTransfer() {
 
   // --- compute --------------------------------------------------------------
   const built = useMemo(() => buildBody(inputs), [inputs]);
-  const [last, setLast] = usePageState<Last | null>("last", null);
-  const [status, setStatus] = usePageState("status", MODE_HINT.heat);
+  // One result per mode, so switching modes (or a sweep finishing late) never discards another's.
+  const [results, setResults] = usePageState<Partial<Record<Mode, Last>>>("results", {});
+  const last = results[mode] ?? null;
+  const [sweepError, setSweepError] = usePageState<string | null>("sweepError", null);
 
   function requestFor(m: Mode): { kind: string; body: Record<string, unknown> } | { error: string } {
     if ("error" in built) return built;
@@ -172,6 +193,7 @@ export function HeatTransfer() {
       const k = num(inputs.rxnK, 0);
       const c0 = num(inputs.rxnC0, 0);
       if (!(k > 0) || !(c0 > 0)) return { error: "Reaction needs a rate constant k > 0 and C0 > 0." };
+      if (!Number.isFinite(num(inputs.rxnDH, Number.NaN))) return { error: "Enter a number for the heat of reaction ΔH." };
       return {
         kind: "reaction-profile",
         body: { ...shared, reaction: { order: inputs.order, k, C0_mol_L: c0, dH_kJ_mol: num(inputs.rxnDH, 0) } },
@@ -201,36 +223,49 @@ export function HeatTransfer() {
   }
   const current = requestFor(mode);
   const currentKey = "body" in current ? `${mode}:${JSON.stringify(current.body)}` : null;
-  const stale = !!last && last.mode === mode && last.key !== currentKey;
+  const stale = !!last && last.key !== currentKey;
+
+  async function computeFor(m: Mode, req: { kind: string; body: Record<string, unknown> }, key: string): Promise<Last> {
+    const chart = api.POST("/api/v1/charts/{kind}", { params: { path: { kind: req.kind } }, body: req.body }).then(unwrap);
+    if (m === "heat") {
+      const [result, figs] = await Promise.all([
+        api.POST("/api/v1/heat-transfer/heat-cool", { body: req.body as HeatBody }).then(unwrap),
+        chart,
+      ]);
+      return { mode: m, key, body: req.body as HeatBody, result, figures: figs.figures };
+    }
+    if (m === "reaction") {
+      const [result, figs] = await Promise.all([
+        api
+          .POST("/api/v1/heat-transfer/reaction-profile", { body: req.body as Schemas["ReactionProfileRequest"] })
+          .then(unwrap),
+        chart,
+      ]);
+      return { mode: m, key, body: req.body, result, figures: figs.figures };
+    }
+    const figs = await chart;
+    return { mode: m, key, figures: figs.figures, x: sweepLabel(inputs.sweepX), y: sweepLabel(inputs.sweepY) };
+  }
+
+  const showResult = (res: Last) => setResults((r) => ({ ...r, [res.mode]: res }));
+
+  // Heat / cool and the reaction profile follow the inputs; the 3D sweep (slow) runs on request.
+  const auto = useAutoCompute({
+    requestKey: mode === "sweep" ? null : currentKey,
+    resultKey: last?.key ?? null,
+    run: () => {
+      if (!("body" in current) || !currentKey) throw new Error("Inputs are incomplete.");
+      return computeFor(mode, current, currentKey);
+    },
+    onResult: showResult,
+  });
+  const inputError = "error" in current ? current.error : null;
 
   const compute = useMutation({
     mutationFn: async (): Promise<Last> => {
       const req = requestFor(mode);
       if ("error" in req) throw new Error(req.error);
-      const key = `${mode}:${JSON.stringify(req.body)}`;
-      const chart = api
-        .POST("/api/v1/charts/{kind}", { params: { path: { kind: req.kind } }, body: req.body })
-        .then(unwrap);
-      if (mode === "heat") {
-        const [result, figs] = await Promise.all([
-          api.POST("/api/v1/heat-transfer/heat-cool", { body: req.body as HeatBody }).then(unwrap),
-          chart,
-        ]);
-        return { mode, key, body: req.body as HeatBody, result, figures: figs.figures };
-      }
-      if (mode === "reaction") {
-        const [result, figs] = await Promise.all([
-          api
-            .POST("/api/v1/heat-transfer/reaction-profile", {
-              body: req.body as Schemas["ReactionProfileRequest"],
-            })
-            .then(unwrap),
-          chart,
-        ]);
-        return { mode, key, body: req.body, result, figures: figs.figures };
-      }
-      const figs = await chart;
-      return { mode, key, figures: figs.figures, x: sweepLabel(inputs.sweepX), y: sweepLabel(inputs.sweepY) };
+      return computeFor(mode, req, `${mode}:${JSON.stringify(req.body)}`);
     },
   });
 
@@ -238,27 +273,17 @@ export function HeatTransfer() {
     compute
       .mutateAsync()
       .then((res) => {
-        setLast(res);
-        if (res.mode === "heat") {
-          const r = res.result;
-          setStatus(heatStatus(r.coefficients.U_W_m2K ?? 0, r.time_constant_jacket_s, r.time_analytical_s));
-          setNotice({ kind: "success", text: "Heat-transfer results computed." });
-        } else if (res.mode === "reaction") {
-          const r = res.result;
-          setStatus(reactionStatus(num(inputs.rxnDH, 0), r.T_peak_C ?? 0, r.T_adiabatic_C ?? 0, r.t_complete_s));
-          setNotice({ kind: "success", text: "Reaction temperature profile computed." });
-        } else {
-          setStatus(`Parameter sweep computed for ${res.x} and ${res.y}.`);
-          setNotice({ kind: "success", text: "U and UA parameter surfaces computed." });
-          if (inputs.colorMode === "Automatic") {
-            const u = colorLimits((res.figures.U?.data as { z: (number | null)[][] }[])[0].z);
-            const ua = colorLimits((res.figures.UA?.data as { z: (number | null)[][] }[])[0].z);
-            set({ uMin: String(u[0]), uMax: String(u[1]), uaMin: String(ua[0]), uaMax: String(ua[1]) });
-          }
+        showResult(res);
+        setSweepError(null);
+        setNotice({ kind: "success", text: "U and UA parameter surfaces computed." });
+        if (res.mode === "sweep" && inputs.colorMode === "Automatic") {
+          const u = colorLimits((res.figures.U?.data as { z: (number | null)[][] }[])[0].z);
+          const ua = colorLimits((res.figures.UA?.data as { z: (number | null)[][] }[])[0].z);
+          set({ uMin: String(u[0]), uMax: String(u[1]), uaMin: String(ua[0]), uaMax: String(ua[1]) });
         }
       })
       .catch((e: Error) => {
-        setStatus(e.message);
+        setSweepError(e.message);
         setNotice({ kind: "error", text: e.message });
       });
   }
@@ -280,8 +305,29 @@ export function HeatTransfer() {
     });
   }
 
+  const lined = isLined(inputs);
+  const typicalLining = ht?.linings[inputs.liningMaterial]?.[1];
+  // Inline prompts only once a vessel is loaded (not while the page is still filling its defaults).
+  const ready = !!inputs.reactor;
+  const missing = (value: string, text = "Not recorded for this vessel — enter it") =>
+    ready && value.trim() === "" ? text : undefined;
   const sweepOptions = (ht?.sweep_parameters ?? []).map((p) => ({ code: p.field, label: p.label }));
-  const shown = last && last.mode === mode ? last : null;
+  const shown = last;
+  const status =
+    mode === "sweep" && sweepError
+      ? sweepError
+      : !shown
+        ? MODE_HINT[mode]
+        : shown.mode === "heat"
+          ? heatStatus(shown.result.coefficients.U_W_m2K ?? 0, shown.result.time_constant_jacket_s, shown.result.time_analytical_s)
+          : shown.mode === "reaction"
+            ? reactionStatus(
+                num((shown.body.reaction as { dH_kJ_mol?: number } | undefined)?.dH_kJ_mol, 0),
+                shown.result.T_peak_C ?? 0,
+                shown.result.T_adiabatic_C ?? 0,
+                shown.result.t_complete_s,
+              )
+            : `Parameter sweep computed for ${shown.x} and ${shown.y}.`;
   const adiabatic = adiabaticText(num(inputs.rho, 0), num(inputs.cp, 0), num(inputs.rxnC0, 0), num(inputs.rxnDH, 0), num(inputs.t_start, 25));
 
   return (
@@ -304,10 +350,7 @@ export function HeatTransfer() {
           label="What to model"
           value={mode}
           options={MODES.map((m) => ({ code: m.code, label: m.label }))}
-          onChange={(m) => {
-            setMode(m as Mode);
-            setStatus(MODE_HINT[m as Mode]);
-          }}
+          onChange={(m) => setMode(m as Mode)}
         />
       </Card>
 
@@ -377,7 +420,7 @@ export function HeatTransfer() {
               unit="RPM"
             />
           ) : (
-            <NumberField label="N (RPM)" value={inputs.n_rpm} onChange={(n_rpm) => set({ n_rpm })} />
+            <NumberField label="N (RPM)" value={inputs.n_rpm} rule="positive" onChange={(n_rpm) => set({ n_rpm })} />
           )}
           {vRange ? (
             <Fader
@@ -390,7 +433,7 @@ export function HeatTransfer() {
               unit="L"
             />
           ) : (
-            <NumberField label="Liquid volume (L)" value={inputs.v_l} onChange={setVolume} />
+            <NumberField label="Liquid volume (L)" value={inputs.v_l} rule="positive" onChange={setVolume} />
           )}
           <Setpoint label="Start temperature" value={inputs.t_start} onChange={(t_start) => set({ t_start })} unit="°C" />
           {mode === "heat" && (
@@ -409,18 +452,36 @@ export function HeatTransfer() {
         </InstrumentPanel>
 
         <h3>Geometry, Materials, Fluid &amp; Jacket</h3>
-        <p className="muted">Values are filled from the vessel, fluid and coolant selections; edit any cell to override.</p>
+        <p className="muted">
+          Values are filled from the vessel, fluid and coolant selections; edit any cell to override. Geometry, wall and
+          lining data are never assumed: a blank cell is not recorded for the vessel — enter it here or in the{" "}
+          <PageLink pageKey="Vessel_Database" /> database.
+        </p>
         <div className="grid-2 prop-grid">
           <PropertyTable
             groups={[
               {
                 title: "Vessel",
                 rows: [
-                  { label: "Tank diameter D_tank", unit: "m", value: inputs.d_tank, onChange: (d_tank) => set({ d_tank }) },
-                  { label: "Impeller diameter D_imp", unit: "m", value: inputs.d_imp, onChange: (d_imp) => set({ d_imp }) },
-                  { label: "Power number Np", unit: "–", value: inputs.np_in, onChange: (np_in) => set({ np_in }) },
-                  { label: "Heat-transfer area A_ht", unit: "m²", value: inputs.a_ht, onChange: (a_ht) => set({ a_ht }) },
-                  { label: "Fouling resistance", unit: "m²·K/W", value: inputs.fouling, onChange: (fouling) => set({ fouling }) },
+                  {
+                    label: "Tank diameter D_tank", unit: "m", value: inputs.d_tank, positive: true,
+                    error: missing(inputs.d_tank),
+                    onChange: (d_tank) => {
+                      areaPending.current = true;
+                      set({ d_tank });
+                    },
+                  },
+                  {
+                    label: "Impeller diameter D_imp", unit: "m", value: inputs.d_imp, positive: true,
+                    error: missing(inputs.d_imp), onChange: (d_imp) => set({ d_imp }),
+                  },
+                  { label: "Power number Np", unit: "–", value: inputs.np_in, positive: true, onChange: (np_in) => set({ np_in }) },
+                  {
+                    label: "Heat-transfer area A_ht", unit: "m²", value: inputs.a_ht, positive: true,
+                    error: missing(inputs.a_ht, "Enter the tank diameter (sets the jacket area), or the area"),
+                    onChange: (a_ht) => set({ a_ht }),
+                  },
+                  { label: "Fouling resistance", unit: "m²·K/W", value: inputs.fouling, min: 0, onChange: (fouling) => set({ fouling }) },
                   { label: "Extra heat input", unit: "W", value: inputs.q_rxn, onChange: (q_rxn) => set({ q_rxn }) },
                 ],
               },
@@ -430,15 +491,24 @@ export function HeatTransfer() {
                   {
                     label: "Material",
                     value: inputs.wallMaterial,
-                    options: Object.keys(ht?.wall_materials ?? {}),
+                    options: [
+                      ...(inputs.wallMaterial ? [] : [{ code: "", label: "— not recorded —" }]),
+                      ...Object.keys(ht?.wall_materials ?? {}).map((m) => ({ code: m, label: m })),
+                    ],
+                    error: ready && !inputs.wallMaterial && inputs.wall_k.trim() === "" ? "Select the wall material" : undefined,
                     onChange: (wallMaterial) =>
                       set({ wallMaterial, wall_k: String(ht?.wall_materials[wallMaterial] ?? inputs.wall_k) }),
                   },
-                  { label: "Conductivity k", unit: "W/m·K", value: inputs.wall_k, onChange: (wall_k) => set({ wall_k }) },
+                  {
+                    label: "Conductivity k", unit: "W/m·K", value: inputs.wall_k, positive: true,
+                    error: missing(inputs.wall_k, "Select the material or enter k"), onChange: (wall_k) => set({ wall_k }),
+                  },
                   {
                     label: "Thickness",
                     unit: "mm",
                     value: inputs.wall_thickness_mm,
+                    positive: true,
+                    error: missing(inputs.wall_thickness_mm),
                     onChange: (wall_thickness_mm) => set({ wall_thickness_mm }),
                   },
                 ],
@@ -449,17 +519,34 @@ export function HeatTransfer() {
                   {
                     label: "Material",
                     value: inputs.liningMaterial,
-                    options: ["None", ...Object.keys(ht?.linings ?? {})],
+                    options: [
+                      ...(inputs.liningMaterial ? [] : [{ code: "", label: "— not recorded —" }]),
+                      { code: "None", label: "None (unlined)" },
+                      ...Object.keys(ht?.linings ?? {}).map((m) => ({ code: m, label: m })),
+                    ],
+                    error: ready && !inputs.liningMaterial ? "Lined vessel: select the lining material" : undefined,
                     onChange: (liningMaterial) => {
-                      const [k, mm] = liningMaterial === "None" ? [0, 0] : (ht?.linings[liningMaterial] ?? [0, 2]);
-                      set({ liningMaterial, lining_k: String(k), lining_thickness_mm: String(mm) });
+                      // The material sets k; the thickness is vessel-specific and is never assumed.
+                      const none = liningMaterial === "None";
+                      set({
+                        liningMaterial,
+                        lining_k: none ? "0" : String(ht?.linings[liningMaterial]?.[0] ?? ""),
+                        lining_thickness_mm: none ? "0" : Number(inputs.lining_thickness_mm) > 0 ? inputs.lining_thickness_mm : "",
+                      });
                     },
                   },
-                  { label: "Conductivity k", unit: "W/m·K", value: inputs.lining_k, onChange: (lining_k) => set({ lining_k }) },
+                  {
+                    label: "Conductivity k", unit: "W/m·K", value: inputs.lining_k, hidden: !lined, positive: true,
+                    error: missing(inputs.lining_k, "Select the material or enter k"), onChange: (lining_k) => set({ lining_k }),
+                  },
                   {
                     label: "Thickness",
                     unit: "mm",
                     value: inputs.lining_thickness_mm,
+                    hidden: !lined,
+                    positive: true,
+                    placeholder: typicalLining ? `typically ${typicalLining} mm` : undefined,
+                    error: missing(inputs.lining_thickness_mm),
                     onChange: (lining_thickness_mm) => set({ lining_thickness_mm }),
                   },
                 ],
@@ -482,25 +569,26 @@ export function HeatTransfer() {
               {
                 title: `Process fluid${inputs.fluid ? ` (${inputs.fluid})` : ""}`,
                 rows: [
-                  { label: "Density ρ", unit: "kg/m³", value: inputs.rho, onChange: (rho) => set({ rho }) },
-                  { label: "Viscosity μ", unit: "Pa·s", value: inputs.mu, onChange: (mu) => set({ mu }) },
-                  { label: "Viscosity at wall μ_w", unit: "Pa·s", value: inputs.mu_wall, onChange: (mu_wall) => set({ mu_wall }) },
-                  { label: "Heat capacity Cp", unit: "J/kg·K", value: inputs.cp, onChange: (cp) => set({ cp }) },
-                  { label: "Conductivity k", unit: "W/m·K", value: inputs.k_fluid, onChange: (k_fluid) => set({ k_fluid }) },
+                  { label: "Density ρ", unit: "kg/m³", value: inputs.rho, positive: true, onChange: (rho) => set({ rho }) },
+                  { label: "Viscosity μ", unit: "Pa·s", value: inputs.mu, positive: true, onChange: (mu) => set({ mu }) },
+                  { label: "Viscosity at wall μ_w", unit: "Pa·s", value: inputs.mu_wall, min: 0, onChange: (mu_wall) => set({ mu_wall }) },
+                  { label: "Heat capacity Cp", unit: "J/kg·K", value: inputs.cp, positive: true, onChange: (cp) => set({ cp }) },
+                  { label: "Conductivity k", unit: "W/m·K", value: inputs.k_fluid, positive: true, onChange: (k_fluid) => set({ k_fluid }) },
                 ],
               },
               {
                 title: `Jacket${inputs.htm ? ` (${inputs.htm})` : ""}`,
                 rows: [
-                  { label: "Velocity", unit: "m/s", value: inputs.v_jacket, onChange: (v_jacket) => set({ v_jacket }) },
+                  { label: "Velocity", unit: "m/s", value: inputs.v_jacket, positive: true, onChange: (v_jacket) => set({ v_jacket }) },
                   {
                     label: "Hydraulic diameter",
                     unit: "m",
                     value: inputs.d_hyd_jacket,
+                    positive: true,
                     onChange: (d_hyd_jacket) => set({ d_hyd_jacket }),
                   },
-                  { label: "Mass flow", unit: "kg/s", value: inputs.m_dot_jacket, onChange: (m_dot_jacket) => set({ m_dot_jacket }) },
-                  { label: "Heat capacity Cp", unit: "J/kg·K", value: inputs.cp_jacket, onChange: (cp_jacket) => set({ cp_jacket }) },
+                  { label: "Mass flow", unit: "kg/s", value: inputs.m_dot_jacket, positive: true, onChange: (m_dot_jacket) => set({ m_dot_jacket }) },
+                  { label: "Heat capacity Cp", unit: "J/kg·K", value: inputs.cp_jacket, positive: true, onChange: (cp_jacket) => set({ cp_jacket }) },
                 ],
               },
             ]}
@@ -617,8 +705,8 @@ export function HeatTransfer() {
                       options: ["1", "2", "pseudo-1", "pseudo-2"],
                       onChange: (v) => set({ order: v as Inputs["order"] }),
                     },
-                    { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.rxnK, onChange: (rxnK) => set({ rxnK }) },
-                    { label: "Initial concentration C₀", unit: "mol/L", value: inputs.rxnC0, onChange: (rxnC0) => set({ rxnC0 }) },
+                    { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.rxnK, positive: true, onChange: (rxnK) => set({ rxnK }) },
+                    { label: "Initial concentration C₀", unit: "mol/L", value: inputs.rxnC0, positive: true, onChange: (rxnC0) => set({ rxnC0 }) },
                     { label: "Heat of reaction ΔH", unit: "kJ/mol", value: inputs.rxnDH, onChange: (rxnDH) => set({ rxnDH }) },
                   ],
                 },
@@ -629,13 +717,29 @@ export function HeatTransfer() {
         </Card>
       )}
 
-      <button type="button" className={`compute-btn ${!shown || stale ? "primary" : "done"}`} disabled={compute.isPending} onClick={onCompute}>
-        {compute.isPending ? "Computing…" : "Compute"}
-      </button>
-      {stale && (
-        <p className="stale-note">
-          ⚠️ Inputs changed since the last run — click <em>Compute</em> to refresh the results.
-        </p>
+      {mode === "sweep" ? (
+        <>
+          <button
+            type="button"
+            className={`compute-btn ${!shown || stale ? "primary" : "done"}`}
+            disabled={compute.isPending}
+            onClick={onCompute}
+          >
+            {compute.isPending ? "Computing…" : "Compute surfaces"}
+          </button>
+          {inputError ? (
+            <p className="stale-note">⚠️ {inputError}</p>
+          ) : (
+            stale && (
+              <p className="stale-note">
+                ⚠️ Inputs changed since the last run — click <em>Compute surfaces</em> to refresh (3D surfaces are slow, so
+                they do not update automatically).
+              </p>
+            )
+          )}
+        </>
+      ) : (
+        <ComputeStatus inputError={inputError} error={auto.error} pending={auto.pending} onRetry={auto.retry} />
       )}
 
       {shown?.mode === "sweep" && (
@@ -717,7 +821,7 @@ export function HeatTransfer() {
           >
             {pdf.isPending ? "Building PDF…" : "Download PDF report"}
           </button>
-          {!shown && <span className="muted"> Compute first.</span>}
+          {!shown && <span className="muted"> Available once the results are computed.</span>}
         </Card>
       )}
 

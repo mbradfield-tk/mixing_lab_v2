@@ -8,6 +8,7 @@ import { AdminPanel, useIsAdmin } from "../components/Admin";
 import { AddForm, DatabaseTable, type Field } from "../components/Database";
 import { Switch } from "../components/Form";
 import { Fader, InstrumentPanel, Knob } from "../components/Instrument";
+import { Modal } from "../components/Modal";
 import { MultiSelect } from "../components/MultiSelect";
 import { NoticeBar, useNotice, type Notice } from "../components/Notice";
 import { Card, ErrorNote, PageTitle } from "../components/ui";
@@ -20,10 +21,34 @@ import { sliderStep } from "./assessment/model";
 type Run = ReturnType<typeof useNotice>["run"];
 
 const DEFAULT_VESSEL = "TMA EasyMax-102";
-// CSV columns (plus the derived D/T and H/T) shown by default, in display order.
+// CSV columns (plus the derived D/T and H/T) shown by default; the spec sheet orders them by SPEC_GROUPS.
 const DEFAULT_COLUMNS = [
-  "reactor_id", "reactor_name", "owner", "scale", "D_tank_m", "L_tan_tan_m", "H_bot_dish_m", "V_L_min", "V_L_max",
-  "impeller_count", "D_imp_m", "D/T", "H/T", "N_rpm_min", "N_rpm_max", "shell_material",
+  "reactor_id", "owner", "location", "scale",
+  "D_tank_m", "L_tan_tan_m", "H_bot_dish_m", "H/T", "bottom_dish", "baffles",
+  "V_L_min", "V_L_max", "N_rpm_min", "N_rpm_max",
+  "impeller_count", "impeller_type", "D_imp_m", "D/T", "Np", "imp1_clearance_m",
+  "shell_material", "lining",
+];
+
+// Spec-sheet groups: columns (plus D/T and H/T) in display order. Columns not listed go under "Other".
+const SPEC_GROUPS: [string, string[]][] = [
+  ["Identity", ["reactor_id", "reactor_name", "owner", "location", "tag", "scale", "type", "manufacturer",
+    "manufacturer_model", "search_name"]],
+  ["Geometry", ["D_tank_m", "L_tan_tan_m", "H_bot_dish_m", "H_bottom_dish_m", "H/T", "H_max_m", "H_m", "bottom_dish",
+    "top_dish", "baffles", "OD_m", "wall_thickness_mm", "knuckle_radius_m", "D_feed_pipe_m", "no_ports",
+    "discharge_location"]],
+  ["Operating range", ["V_L_min", "V_L_max", "V_L", "N_rpm_min", "N_rpm_max", "T_max_C", "P_max_atm",
+    "motor_power_kW"]],
+  ["Impellers", ["impeller_count", "impeller_type", "impeller_flow", "impeller_model", "D_imp_m", "D/T", "Np", "Nq",
+    "imp1_clearance_m", "imp1_height_m", "Zwietering_S", "GMB_z"]],
+  ["Impeller 2", ["impeller_type2", "impeller_flow2", "impeller_model2", "D_imp2_m", "Np2", "imp2_clearance_m",
+    "imp2_height_m"]],
+  ["Impeller 3", ["impeller_type3", "impeller_flow3", "impeller_model3", "D_imp3_m", "Np3", "imp3_clearance_m",
+    "imp3_height_m"]],
+  ["Construction", ["shell_material", "lining", "lining_material", "insulated"]],
+  ["Utilities", ["heating_cooling", "heat_transfer_medium", "heat_exchanger", "gas_addition", "gas_feed_control",
+    "aux_units", "cip"]],
+  ["Instruments", ["instrumentation", "probes", "notes"]],
 ];
 
 /** Default property names under the server's current column labels. */
@@ -146,9 +171,50 @@ export function groupVessels(records: Row[]): { group: string; vessels: Row[] }[
     .sort((a, b) => Number(a.group === NO_GROUP) - Number(b.group === NO_GROUP) || byText(a.group, b.group));
 }
 
+export interface SpecItem {
+  key: string;
+  prop: string;
+  value: string;
+  unit: string;
+  note: string;
+}
+
+/**
+ * The spec sheet: a vessel's non-blank properties (and the derived ratios) in SPEC_GROUPS order, limited to
+ * the picked property names (none picked = all). Empty groups are dropped.
+ */
+export function specGroups(
+  row: Row,
+  labels: Map<string, string>,
+  props: string[],
+): { group: string; items: SpecItem[] }[] {
+  const items = new Map<string, SpecItem>();
+  for (const [col, v] of Object.entries(row)) {
+    if (!text(v)) continue;
+    const [prop, unit] = splitLabel(labels.get(col) ?? col);
+    items.set(col, { key: col, prop, value: String(v), unit, note: "" });
+  }
+  for (const r of vesselRatios(row)) items.set(r.prop, { key: r.prop, prop: r.prop, value: r.value, unit: "", note: r.note });
+  const shown = (i: SpecItem) => props.length === 0 || props.includes(i.prop);
+  const take = (col: string) => {
+    const item = items.get(col);
+    items.delete(col);
+    return item && shown(item) ? [item] : [];
+  };
+  const groups = SPEC_GROUPS.map(([group, cols]) => ({ group, items: cols.flatMap(take) }));
+  groups.push({ group: "Other", items: [...items.values()].filter(shown) });
+  return groups.filter((g) => g.items.length > 0);
+}
+
+/** Max volume, falling back to the working volume V_L when blank (as core.records.reactor_row). */
+export function maxVolume(row: Row): number {
+  const max = num(row.V_L_max);
+  return max > 0 ? max : num(row.V_L);
+}
+
 /** Headline facts on a vessel card; "–" where the database has no value. */
 export function cardFacts(row: Row): { label: string; value: string }[] {
-  const vMax = num(row.V_L_max);
+  const vMax = maxVolume(row);
   const impellers = num(row.impeller_count);
   return [
     { label: "Max volume", value: vMax > 0 ? `${formatG(vMax, 6, true)} L` : "–" },
@@ -160,7 +226,7 @@ export function cardFacts(row: Row): { label: string; value: string }[] {
 /** Mid working volume, else 70 % of brim-full (pages/vessel_database._default_fill_L). */
 export function defaultFill(row: Row, totalL: number): number {
   const lo = num(row.V_L_min);
-  const hi = num(row.V_L_max);
+  const hi = maxVolume(row);
   const value = lo > 0 && hi > 0 ? (lo + hi) / 2 : totalL * 0.7;
   return Math.round(value * 100) / 100;
 }
@@ -168,7 +234,7 @@ export function defaultFill(row: Row, totalL: number): number {
 /** Fill slider span: the vessel's min-max volume (0 / brim-full when missing); null without a usable span. */
 export function fillSliderRange(row: Row, totalL: number): [number, number] | null {
   const lo = num(row.V_L_min);
-  const hi = num(row.V_L_max);
+  const hi = maxVolume(row);
   const min = lo > 0 ? lo : 0;
   const max = hi > 0 ? hi : totalL;
   return max > min ? [min, max] : null;
@@ -177,7 +243,7 @@ export function fillSliderRange(row: Row, totalL: number): [number, number] | nu
 /** One status line: volume band first, then the liquid-level / impeller warning. */
 export function fillStatus(row: Row, fillL: number, res: Fill): string {
   const lo = num(row.V_L_min);
-  const hi = num(row.V_L_max);
+  const hi = maxVolume(row);
   if (lo > 0 && fillL < lo) return `🔴 Below Min Volume (${formatG(lo)} L)`;
   if (hi > 0 && fillL > hi) return `🔴 Above Max Volume (${formatG(hi)} L)`;
   if (res.level_warning_kind === "red") return "🔴 Liquid level is below the lowest impeller";
@@ -320,12 +386,12 @@ function DatabaseExplorer({
   return (
     <Card title="Database Explorer">
       <p>
-        Every vessel in the database, grouped by owner and location. Click a card to open the vessel in the Vessel
-        Explorer below; drag a 3D model to rotate it.
+        Every vessel in the database, grouped by owner and location. Expand a group to see its vessels. Click a card
+        to open the vessel in the Vessel Explorer below; drag a 3D model to rotate it.
       </p>
       {media.isError && <ErrorNote error={media.error} />}
       {groups.map((g) => (
-        <details key={g.group} className="vessel-group" open>
+        <details key={g.group} className="vessel-group">
           <summary>
             {g.group} <span className="group-count">({g.vessels.length})</span>
           </summary>
@@ -438,20 +504,8 @@ function VesselExplorer({
     return [...out, "D/T", "H/T"];
   }, [labels]);
 
-  const stored = Object.entries(row.data ?? {})
-    .filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "")
-    .map(([col, v]) => {
-      const [prop, unit] = splitLabel(labels.get(col) ?? col);
-      return { prop, value: String(v), unit: unit || "–", note: "" };
-    });
-  const derived = row.data ? vesselRatios(row.data) : [];
-  const order = (p: string) => {
-    const i = defaults.indexOf(p);
-    return i < 0 ? defaults.length : i;
-  };
-  const details = [...stored, ...derived]
-    .filter((d) => props.length === 0 || props.includes(d.prop))
-    .sort((a, b) => order(a.prop) - order(b.prop));
+  const groups = row.data ? specGroups(row.data, labels, props) : [];
+  const hasDerived = groups.some((g) => g.items.some((d) => d.note));
 
   const status = row.data && fill.data && fillL !== null ? fillStatus(row.data, fillL, fill.data) : "";
   const fillRange = row.data ? fillSliderRange(row.data, total) : null;
@@ -459,14 +513,17 @@ function VesselExplorer({
 
   return (
     <Card title="Vessel Explorer" id={EXPLORER_ID}>
-      <label className="narrow">
-        Select vessel
-        <select value={vessel} onChange={(e) => onSelect(e.target.value)}>
-          {names.map((n) => (
-            <option key={n}>{n}</option>
-          ))}
-        </select>
-      </label>
+      <div className="explore-bar">
+        <label>
+          Select vessel
+          <select value={vessel} onChange={(e) => onSelect(e.target.value)}>
+            {names.map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <MultiSelect label="Properties to show" options={allProps} value={props} onChange={setProps} />
+      </div>
       {row.isError && <ErrorNote error={row.error} />}
       <div className="explore-top">
         <figure className="viewer-panel">
@@ -479,20 +536,28 @@ function VesselExplorer({
         <section className="spec-panel" aria-label={`Properties of ${vessel}`}>
           <header>
             <h3>{vessel}</h3>
-            <MultiSelect label="Properties to show" options={allProps} value={props} onChange={setProps} />
           </header>
-          <dl className="spec-list">
-            {details.map((d) => (
-              <div key={d.prop} className={d.note ? "derived" : undefined} title={d.note || undefined}>
-                <dt>{d.prop}</dt>
-                <dd>
-                  {d.value}
-                  {d.unit !== "–" && <span className="spec-unit"> {d.unit}</span>}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {derived.length > 0 && (
+          {groups.map((g) => (
+            <section key={g.group} className="spec-group">
+              <h4>{g.group}</h4>
+              <dl>
+                {g.items.map((d) => (
+                  <div
+                    key={d.key}
+                    className={[d.note && "derived", d.value.length > 40 && "wide"].filter(Boolean).join(" ") || undefined}
+                    title={d.note || undefined}
+                  >
+                    <dt>{d.prop}</dt>
+                    <dd>
+                      {d.value}
+                      {d.unit && <span className="spec-unit"> {d.unit}</span>}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+          {hasDerived && (
             <p className="muted spec-note">
               Calculated: D/T = impeller 1 diameter / tank diameter; H/T = (bottom dish height + tan-tan length) / tank
               diameter — the aspect ratio of the liquid-holding volume.
@@ -631,6 +696,7 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
       );
       setReview(null);
       await qc.invalidateQueries({ queryKey: ["table", "vessels"] });
+      for (const key of ["vessel-drawing", "vessel-fill", "vessel-media"]) void qc.invalidateQueries({ queryKey: [key] });
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 422)) setReview(null);
     } finally {
@@ -650,6 +716,23 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
     const rest = review.changes.slice(review.index).map((c) => c.id);
     void finish(review.file, [...review.accepted, ...rest]);
   }
+
+  function cancel() {
+    if (busy) return;
+    setReview(null);
+    notify({ kind: "info", text: "Import cancelled — no changes applied." });
+  }
+
+  // The file input that opened the review is disabled while it is open or a request runs, so the
+  // dialog cannot hand focus back itself: return it once the input is usable again.
+  const reviewed = useRef(false);
+  useEffect(() => {
+    if (review) reviewed.current = true;
+    else if (reviewed.current && !busy) {
+      reviewed.current = false;
+      if (!document.activeElement || document.activeElement === document.body) input.current?.focus();
+    }
+  }, [review, busy]);
 
   return (
     <Card title="Import / Export">
@@ -678,38 +761,29 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
       </div>
 
       {review && (
-        <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
-            <h2 id="import-title">Review Import Changes</h2>
-            <p className="muted">
-              Change {review.index + 1} of {review.changes.length}
-            </p>
-            <div className="change-desc">
-              <ReactMarkdown>{review.changes[review.index].desc}</ReactMarkdown>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="primary" disabled={busy} onClick={() => step(true)}>
-                ✅ Approve
-              </button>
-              <button type="button" disabled={busy} onClick={() => step(false)}>
-                ⏭️ Skip
-              </button>
-              <button type="button" disabled={busy} onClick={acceptAll}>
-                ⏩ Accept all remaining
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setReview(null);
-                  notify({ kind: "info", text: "Import cancelled — no changes applied." });
-                }}
-              >
-                ✖️ Cancel import
-              </button>
-            </div>
+        <Modal labelledBy="import-title" onClose={cancel}>
+          <h2 id="import-title">Review Import Changes</h2>
+          <p className="muted" aria-live="polite">
+            Change {review.index + 1} of {review.changes.length}
+          </p>
+          <div className="change-desc">
+            <ReactMarkdown>{review.changes[review.index].desc}</ReactMarkdown>
           </div>
-        </div>
+          <div className="modal-actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => step(true)}>
+              ✅ Approve
+            </button>
+            <button type="button" disabled={busy} onClick={() => step(false)}>
+              ⏭️ Skip
+            </button>
+            <button type="button" disabled={busy} onClick={acceptAll}>
+              ⏩ Accept all remaining
+            </button>
+            <button type="button" disabled={busy} onClick={cancel}>
+              ✖️ Cancel import
+            </button>
+          </div>
+        </Modal>
       )}
     </Card>
   );

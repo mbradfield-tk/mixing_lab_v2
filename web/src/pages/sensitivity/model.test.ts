@@ -45,8 +45,11 @@ describe("sensitivity model", () => {
       competing: null,
       screening_vessel: { reactor: "R1", N_rpm: 300, V_L: 1, solvent: "Water", T_C: 40 },
     });
-    const off = buildProtocol({ ...i, dhAction: "calorimetry", daRpm: "0" }, { Ref: -120 });
+    const off = buildProtocol({ ...i, dhAction: "calorimetry", daOn: false }, { Ref: -120 });
     expect("body" in off && [off.body.dh_reference_kJ_mol, off.body.screening_vessel]).toEqual([0, null]);
+    // The Da screen is not silently dropped (or run at an assumed temperature) when an input is unusable.
+    expect(buildProtocol({ ...i, daRpm: "0" }, {})).toHaveProperty("error");
+    expect(buildProtocol({ ...i, T: "" }, {})).toHaveProperty("error");
     expect(buildProtocol({ ...INITIAL, c0: "-1" }, {})).toEqual({ error: "k, C₀ and the reaction time must not be negative." });
   });
 

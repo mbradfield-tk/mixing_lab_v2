@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
-  INITIAL, autoTrxn, buildFilling, buildRequest, buildTemperature, defaultDose, feedRateMlMin, fillingRows, fillingTiles, flowRegime, flowRegimeNp,
+  INITIAL as BLANK, assessmentVerdict, autoTrxn, buildFilling, buildRequest, buildTemperature, defaultDose, feedRateMlMin, fillingRows, fillingTiles, flowRegime, flowRegimeNp, jacketDataMissing,
   fromG100, heatBalanceTone, kineticModel, settlingTone, sliderStep, solidsVolPct, solveMessage, solveTiles, suspensionTone,
   switchBasis, temperatureTiles, toCsv, toG100, toTsv, transferTone, type FillingResult, type PointRequest, type SolveResult,
   type TemperatureResult,
 } from "./model";
+
+// A vessel with recorded geometry and wall data (the page starts blank: nothing is defaulted).
+const INITIAL = { ...BLANK, dTank: "0.05", dImp: "0.03", wallMaterial: "glass", wallThickness: "5" };
 
 describe("solids loading basis", () => {
   it("converts wt-% of slurry and g/100 g liquid both ways", () => {
@@ -165,6 +168,37 @@ describe("buildRequest", () => {
     expect(buildRequest({ ...gas, gasTransfer: "headspace", cStar: "" })).toEqual({ error: "Enter a number for C*." });
   });
 
+  it("never defaults a missing diameter, and sends blank wall data as missing (no record fallback)", () => {
+    expect(buildRequest({ ...BLANK, reactor: "R-266", dTank: "1.95" })).toEqual({
+      error: expect.stringContaining("impeller diameter of R-266 is not recorded"),
+    });
+    expect(buildRequest({ ...base, dImp: "0" })).toEqual({ error: "D_imp must be greater than 0." });
+    const bare = buildRequest({ ...base, wallMaterial: "", wallThickness: "" });
+    if (!("request" in bare)) throw new Error(bare.error);
+    expect(bare.request.geometry).toMatchObject({
+      wall_from_record: false, wall_material: null, wall_thickness_mm: null, lined: false, lining_material: null,
+    });
+    // Anything typed must be usable; other out-of-range entries are named before the request is sent.
+    expect(buildRequest({ ...base, wallThickness: "0" })).toEqual({ error: "Wall thickness must be greater than 0." });
+    expect(buildRequest({ ...base, lined: true, liningMaterial: "glass", liningThickness: "-1" })).toEqual({
+      error: "Lining thickness must be greater than 0.",
+    });
+    expect(buildRequest({ ...base, P: "0" })).toEqual({ error: "Pressure must be greater than 0." });
+    expect(buildRequest({ ...base, reactionSource: "measured", k: "-1" })).toEqual({ error: "k cannot be negative." });
+    const lined = { ...base, lined: true, liningMaterial: "glass", liningThickness: "1.5" };
+    const r = buildRequest(lined);
+    if (!("request" in r)) throw new Error(r.error);
+    expect(r.request.geometry).toMatchObject({ lined: true, lining_material: "glass", lining_thickness_mm: 1.5 });
+    expect(jacketDataMissing(base)).toEqual([]);
+    expect(jacketDataMissing({ ...lined, liningThickness: "" })).toEqual(["lining thickness"]);
+    expect(jacketDataMissing({ ...BLANK, lined: true })).toEqual([
+      "wall material", "wall thickness", "lining material", "lining thickness",
+    ]);
+    // No U means no temperature profile.
+    const point = { reactor: "R", reaction: { dH_kJ_mol: -80 } } as PointRequest;
+    expect(buildTemperature({ ...base, wallThickness: "" }, point)).toBeNull();
+  });
+
   it("reports the first unusable number", () => {
     expect(buildRequest({ ...base, N: "" })).toEqual({ error: "Enter a number for Agitation speed." });
     expect(buildRequest({ ...base, solids: true, d50: "x" })).toEqual({ error: "Enter a number for d50." });
@@ -265,3 +299,35 @@ describe("result status tones", () => {
     expect([none[0].tone, none[0].hint, none[2].label]).toEqual(["critical", "Achievable P/V (W/L): 0.1–0.4", "Held: agitation speed N"]);
   });
 });
+
+describe("assessmentVerdict", () => {
+  const da = (symbol: string, type: string, value: string, regime: string) => ({
+    Type: type, "Damköhler": symbol, Value: value, Regime: regime,
+  });
+  const tables = {
+    damkohler: [
+      da("Da_macro", "Macromixing (bulk blending)", "0.02", "🟢 Mixing-insensitive"),
+      da("Da_GL", "Gas–liquid mass transfer — free surface (Lamont–Scott)", "16", "🔴 Mixing-limited"),
+      da("Da_SL", "Solid–liquid mass transfer", "0.5", "🟡 Transitional"),
+    ],
+    solids: [{ Parameter: "Suspension state", Value: "Poorly suspended - N < 0.7·N_js" }],
+    heat: [],
+  };
+  const labels = (v: ReturnType<typeof assessmentVerdict>) => v.findings.map((f) => f.label);
+
+  it("judges only the phases selected for the case", () => {
+    const liquidOnly = assessmentVerdict(tables, { solids: false, gas: false });
+    expect(labels(liquidOnly)).toEqual(["Macromixing"]);
+    expect(liquidOnly.tone).toBe("ok");
+    expect(liquidOnly.title).not.toMatch(/gas/i);
+
+    const withGas = assessmentVerdict(tables, { solids: false, gas: true });
+    expect(labels(withGas)).toEqual(["Macromixing", "Gas–liquid mass transfer"]);
+    expect(withGas.title).toBe("Limiting at this operating point: gas–liquid mass transfer");
+
+    const withSolids = assessmentVerdict(tables, { solids: true, gas: false });
+    expect(labels(withSolids)).toEqual(["Macromixing", "Solid–liquid mass transfer", "Solids suspension"]);
+    expect(withSolids.title).toBe("Limiting at this operating point: solids suspension");
+  });
+});
+

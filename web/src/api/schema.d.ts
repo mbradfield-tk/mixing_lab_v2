@@ -1097,12 +1097,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Saved results (filter by reactor / reaction / fluid) */
+        /** This session's saved results (filter by reactor / reaction / fluid) */
         get: operations["list_results_api_v1_results_get"];
         put?: never;
-        /** Save results */
+        /** Save results for this session */
         post: operations["append_api_v1_results_post"];
-        /** Clear all results */
+        /** Clear this session's results */
         delete: operations["clear_api_v1_results_delete"];
         options?: never;
         head?: never;
@@ -1712,6 +1712,16 @@ export interface components {
         /** BourneDefaults */
         BourneDefaults: {
             /**
+             * D Imp M
+             * @description None when not recorded: the user must enter it (BournePlanRequest.D_imp_m)
+             */
+            D_imp_m?: number | null;
+            /**
+             * D Tank M
+             * @description None when not recorded: complete the vessel record
+             */
+            D_tank_m?: number | null;
+            /**
              * V L
              * @description Mid fill range working volume
              */
@@ -2231,6 +2241,8 @@ export interface components {
              * @default
              */
             scale_param: string;
+            /** @description Scale-up match to include in the comparison report (reports only) */
+            scale_up?: components["schemas"]["ScaleUpSpec"] | null;
             solids?: components["schemas"]["SolidsSpec"] | null;
         };
         /** ComparisonResult */
@@ -2678,6 +2690,28 @@ export interface components {
              * @description Pumping number
              */
             Nq?: number | null;
+            /**
+             * Lined
+             * @description Whether the vessel has a lining
+             */
+            lined?: boolean | null;
+            /** Lining Material */
+            lining_material?: string | null;
+            /** Lining Thickness Mm */
+            lining_thickness_mm?: number | null;
+            /**
+             * Wall From Record
+             * @description True: a wall / lining entry left as None is taken from the vessel record. False: the entries here are the complete wall data (as shown on the page), so a None is missing and U is not calculated
+             * @default true
+             */
+            wall_from_record: boolean;
+            /**
+             * Wall Material
+             * @description Jacket wall material (heat balance); default: the vessel record
+             */
+            wall_material?: string | null;
+            /** Wall Thickness Mm */
+            wall_thickness_mm?: number | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2938,11 +2972,17 @@ export interface components {
          */
         HeatTransferDefaults: {
             /** A Ht M2 */
-            A_ht_m2: number;
-            /** D Imp M */
-            D_imp_m: number;
-            /** D Tank M */
-            D_tank_m: number;
+            A_ht_m2: number | null;
+            /**
+             * D Imp M
+             * @description None when not recorded: the user must enter it
+             */
+            D_imp_m: number | null;
+            /**
+             * D Tank M
+             * @description None when not recorded: the user must enter it
+             */
+            D_tank_m: number | null;
             /** N Rpm */
             N_rpm: number;
             /**
@@ -2963,17 +3003,29 @@ export interface components {
                 number
             ] | null;
             /** Lining K W Mk */
-            lining_k_W_mK: number;
-            /** Lining Material */
+            lining_k_W_mK: number | null;
+            /**
+             * Lining Material
+             * @description 'None' for an unlined vessel, '' for a lined vessel whose lining material is not recorded
+             */
             lining_material: string;
-            /** Lining Thickness Mm */
-            lining_thickness_mm: number;
+            /**
+             * Lining Thickness Mm
+             * @description None when not recorded (lined vessels)
+             */
+            lining_thickness_mm: number | null;
             /** Wall K W Mk */
-            wall_k_W_mK: number;
-            /** Wall Material */
+            wall_k_W_mK: number | null;
+            /**
+             * Wall Material
+             * @description '' when the shell material is unknown
+             */
             wall_material: string;
-            /** Wall Thickness Mm */
-            wall_thickness_mm: number;
+            /**
+             * Wall Thickness Mm
+             * @description None when not recorded
+             */
+            wall_thickness_mm: number | null;
         };
         /** HeatTransferOptions */
         HeatTransferOptions: {
@@ -3110,11 +3162,9 @@ export interface components {
             low: number;
             /** Name */
             name: string;
-            /** Replicates */
-            replicates?: number | null;
             /**
              * Std Dev
-             * @description Replicate standard deviation
+             * @description Standard deviation of the measurement
              */
             std_dev?: number | null;
             /**
@@ -3359,6 +3409,11 @@ export interface components {
              */
             Re_p?: number | null;
             /**
+             * Ua W K
+             * @description Jacket UA = U · A_ht at the current fill
+             */
+            UA_W_K?: number | null;
+            /**
              * U W M2K
              * @description U (W/m²·K)
              */
@@ -3427,6 +3482,16 @@ export interface components {
              */
             froude: number | null;
             /**
+             * Impellers In Power
+             * @description Submerged impellers summed into the power draw (1 with a fitted power number)
+             */
+            impellers_in_power?: number | null;
+            /**
+             * Jacket Data Missing
+             * @description Wall / lining data without which U, Q_cool and the heat-balance ratio are not calculated (e.g. 'wall thickness, lining thickness')
+             */
+            jacket_data_missing?: string | null;
+            /**
              * Kla 1 S
              * @description Sparged kLa, van 't Riet (1979); 0 without sparging
              */
@@ -3481,6 +3546,11 @@ export interface components {
              * @description Pumping rate (m³/s)
              */
             pumping_rate_m3_s: number | null;
+            /**
+             * Sua W K M3
+             * @description Specific UA = UA / working (fill) volume
+             */
+            sUA_W_K_m3?: number | null;
             /**
              * T E Local S
              * @description Engulfment time at ε_max (s)
@@ -4709,10 +4779,16 @@ export interface components {
         };
         /** VesselDefaults */
         VesselDefaults: {
-            /** D Imp M */
-            D_imp_m: number;
-            /** D Tank M */
-            D_tank_m: number;
+            /**
+             * D Imp M
+             * @description None when not recorded: the user must enter it
+             */
+            D_imp_m: number | null;
+            /**
+             * D Tank M
+             * @description None when not recorded: the user must enter it
+             */
+            D_tank_m: number | null;
             /** N Rpm */
             N_rpm: number;
             /**
@@ -4741,8 +4817,24 @@ export interface components {
             corr_sources: components["schemas"]["OptionItem"][];
             /** Corr Status */
             corr_status: string;
+            /** Lined */
+            lined: boolean;
+            /**
+             * Lining Material
+             * @description Lining material key, '' when unknown or unlined
+             */
+            lining_material: string;
+            /** Lining Thickness Mm */
+            lining_thickness_mm: number | null;
             /** Reactor */
             reactor: string;
+            /**
+             * Wall Material
+             * @description Wall material key, '' when unknown
+             */
+            wall_material: string;
+            /** Wall Thickness Mm */
+            wall_thickness_mm: number | null;
         };
     };
     responses: never;
@@ -4842,7 +4934,10 @@ export interface operations {
     save_api_v1_assessment_save_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser-session id; results are kept per session */
+                "X-Session-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -5360,7 +5455,10 @@ export interface operations {
     comparison_save_api_v1_comparison_save_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description Browser-session id; results are kept per session */
+                "X-Session-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7001,7 +7099,10 @@ export interface operations {
                 reaction?: string[] | null;
                 fluid?: string[] | null;
             };
-            header?: never;
+            header?: {
+                /** @description Browser-session id; results are kept per session */
+                "X-Session-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -7033,7 +7134,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                authorization?: string | null;
+                /** @description Browser-session id; results are kept per session */
+                "X-Session-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -7072,7 +7174,8 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                authorization?: string | null;
+                /** @description Browser-session id; results are kept per session */
+                "X-Session-Id"?: string;
             };
             path?: never;
             cookie?: never;
@@ -7104,7 +7207,10 @@ export interface operations {
                 reaction?: string[] | null;
                 fluid?: string[] | null;
             };
-            header?: never;
+            header?: {
+                /** @description Browser-session id; results are kept per session */
+                "X-Session-Id"?: string;
+            };
             path?: never;
             cookie?: never;
         };

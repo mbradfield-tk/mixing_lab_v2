@@ -104,17 +104,34 @@ interface RangeProps {
 }
 
 /** Shared range logic: the value always stays within [min, max]. */
-function useRange({ value, onChange, min, max, step }: RangeProps) {
+function useRange({ value, onChange, min, max, step, unit = "" }: RangeProps) {
   const x = Number(value);
   const valid = value.trim() !== "" && Number.isFinite(x);
   const current = valid ? clamp(x, min, max) : min;
+  // Says so when a value was limited to the range (or not understood), rather than changing it silently.
+  const [note, setNote] = useState<string | null>(null);
+  const limited = (asked: number) =>
+    `${show(asked)} is outside ${show(min)}–${show(max)}${unit ? ` ${unit}` : ""}: set to ${show(clamp(asked, min, max))}`;
+  useEffect(() => setNote(null), [min, max]);
   useEffect(() => {
-    if (valid && (x < min || x > max)) onChange(String(clamp(x, min, max)));
+    if (valid && (x < min || x > max)) {
+      setNote(limited(x));
+      onChange(String(clamp(x, min, max)));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [valid, x, min, max, onChange]);
-  const set = (v: number) => onChange(snap(v, min, max, step));
+  const set = (v: number) => {
+    setNote(null);
+    onChange(snap(v, min, max, step));
+  };
   const commit = (text: string) => {
     const t = Number(text);
-    if (text.trim() !== "" && Number.isFinite(t)) onChange(String(clamp(t, min, max)));
+    if (text.trim() === "" || !Number.isFinite(t)) {
+      setNote("Enter a number: the previous value was kept");
+      return;
+    }
+    setNote(t < min || t > max ? limited(t) : null);
+    onChange(String(clamp(t, min, max)));
   };
   const keys = (e: KeyboardEvent) => {
     const big = Math.max(step, (max - min) / 10);
@@ -127,7 +144,7 @@ function useRange({ value, onChange, min, max, step }: RangeProps) {
     else return;
     e.preventDefault();
   };
-  return { current, set, commit, keys, display: valid ? show(current) : value };
+  return { current, set, commit, keys, note, display: valid ? show(current) : value };
 }
 
 const polar = (r: number, deg: number): [number, number] => {
@@ -199,6 +216,11 @@ export function Knob(props: RangeProps) {
         <span>{show(max)}</span>
       </div>
       <Readout label={label} value={r.display} unit={unit} onCommit={r.commit} onStep={(d) => r.set(r.current + d * step)} />
+      {r.note && (
+        <div className="instrument-note" role="status">
+          {r.note}
+        </div>
+      )}
     </div>
   );
 }
@@ -233,6 +255,11 @@ export function Fader(props: RangeProps) {
         </span>
       </div>
       <Readout label={label} value={r.display} unit={unit} onCommit={r.commit} onStep={(d) => r.set(r.current + d * step)} />
+      {r.note && (
+        <div className="instrument-note" role="status">
+          {r.note}
+        </div>
+      )}
     </div>
   );
 }

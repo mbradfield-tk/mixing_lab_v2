@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 export interface PropertyRow {
   label: ReactNode;
@@ -13,6 +13,32 @@ export interface PropertyRow {
   disabled?: boolean;
   /** Calculated value shown but not editable. */
   readOnly?: boolean;
+  /** Numeric cell: the value must be greater than 0. */
+  positive?: boolean;
+  /** Numeric cell: lowest allowed value (inclusive). */
+  min?: number;
+  /** Numeric cell: highest allowed value (inclusive). */
+  max?: number;
+  /** Numeric cell that may be left blank. */
+  optional?: boolean;
+  /** Message to show under the cell (overrides the built-in checks). */
+  error?: string;
+  /** Hint shown in an empty cell, e.g. a typical value. */
+  placeholder?: string;
+}
+
+/** Why a row's value is not usable, or "" when it is fine (numeric, editable rows only). */
+export function rowError(r: PropertyRow): string {
+  if (r.error) return r.error;
+  if (r.hidden || r.disabled || r.readOnly || r.options || r.text || !r.onChange) return "";
+  const text = r.value.trim();
+  if (text === "") return r.optional ? "" : "Enter a number";
+  const x = Number(text);
+  if (!Number.isFinite(x)) return "Enter a number";
+  if (r.positive && x <= 0) return "Must be greater than 0";
+  if (r.min !== undefined && x < r.min) return r.min === 0 ? "Cannot be negative" : `Must be at least ${r.min}`;
+  if (r.max !== undefined && x > r.max) return `Must be at most ${r.max}`;
+  return "";
 }
 
 export interface PropertyGroup {
@@ -22,6 +48,7 @@ export interface PropertyGroup {
 
 /** Compact editable parameter sheet: one group header row, then Parameter | Value | Unit rows. */
 export function PropertyTable({ groups }: { groups: PropertyGroup[] }) {
+  const id = useId();
   return (
     <table className="prop-table">
       <colgroup>
@@ -39,12 +66,21 @@ export function PropertyTable({ groups }: { groups: PropertyGroup[] }) {
           {g.rows.map((r, i) => {
             if (r.hidden) return null;
             const name = `${g.title} ${typeof r.label === "string" ? r.label : i}`;
+            const error = rowError(r);
+            const errorId = error ? `${id}-${g.title}-${i}-error`.replace(/\s+/g, "-") : undefined;
             return (
-              <tr key={i}>
+              <tr key={i} className={error ? "prop-invalid" : undefined}>
                 <th scope="row">{r.label}</th>
                 <td>
                   {r.options ? (
-                    <select aria-label={name} value={r.value} disabled={r.disabled} onChange={(e) => r.onChange?.(e.target.value)}>
+                    <select
+                      aria-label={name}
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={errorId}
+                      value={r.value}
+                      disabled={r.disabled}
+                      onChange={(e) => r.onChange?.(e.target.value)}
+                    >
                       {r.options.map((o) =>
                         typeof o === "string" ? (
                           <option key={o}>{o}</option>
@@ -58,14 +94,22 @@ export function PropertyTable({ groups }: { groups: PropertyGroup[] }) {
                   ) : (
                     <input
                       aria-label={name}
+                      aria-invalid={error ? true : undefined}
+                      aria-describedby={errorId}
                       className={[r.text ? "prop-text" : "", r.readOnly ? "computed" : ""].join(" ").trim() || undefined}
                       type={r.text || r.readOnly ? "text" : "number"}
                       step={r.text || r.readOnly ? undefined : "any"}
                       value={r.value}
+                      placeholder={r.placeholder}
                       readOnly={r.readOnly}
                       disabled={r.disabled}
                       onChange={(e) => r.onChange?.(e.target.value)}
                     />
+                  )}
+                  {error && (
+                    <span id={errorId} className="field-error" role="alert">
+                      {error}
+                    </span>
                   )}
                 </td>
                 <td className="muted">{r.unit}</td>

@@ -1,4 +1,5 @@
 import type { Schemas } from "../../api/client";
+import { firstInvalid } from "../../validate";
 
 export type TestNo = 1 | 2 | 3;
 export type CentreMode = Schemas["CenterMode"];
@@ -14,7 +15,6 @@ export interface KpiRow {
   centre: string;
   high: string;
   stdDev: string;
-  replicates: string;
 }
 
 export interface Inputs {
@@ -35,6 +35,8 @@ export interface Inputs {
   surface: string;
   mid: string;
   impeller: string;
+  /** Impeller diameter (m) entered for a vessel whose record has none; otherwise blank. */
+  dImp: string;
 }
 
 export const INITIAL: Inputs = {
@@ -55,6 +57,7 @@ export const INITIAL: Inputs = {
   surface: "0.1",
   mid: "1",
   impeller: "3",
+  dImp: "",
 };
 
 export const CENTRE_MODES: { code: CentreMode; label: string }[] = [
@@ -70,16 +73,23 @@ export const FEED_BASES: { code: FeedBasis; label: string }[] = [
 
 /** Blank / non-numeric text -> NaN (never 0), as in ``utils.bourne_kpi._num``. */
 export const parse = (v: string): number => (v.trim() === "" ? Number.NaN : Number(v));
-const positive = (v: string, fallback: number) => {
+/** Value for a field the selected mode ignores: what was typed if usable, else the API default. */
+const unused = (v: string, fallback: number) => {
   const x = parse(v);
   return Number.isFinite(x) && x > 0 ? x : fallback;
 };
 
 export const round3 = (x: number) => Math.round(x * 1000) / 1000;
 
-/** Request body for the plan / assess endpoints, or the first input problem. */
-export function buildPlan(i: Inputs): { body: PlanBody } | { error: string } {
+/**
+ * Request body for the plan / assess endpoints, or the first input problem.
+ * ``needsDImp``: the vessel record has no impeller diameter, so it must be entered (never assumed).
+ */
+export function buildPlan(i: Inputs, needsDImp = false): { body: PlanBody } | { error: string } {
   if (!i.reactor) return { error: "Choose a vessel." };
+  if (needsDImp && i.dImp.trim() === "")
+    return { error: `The impeller diameter of ${i.reactor} is not recorded — enter it below.` };
+  if (needsDImp && !(parse(i.dImp) > 0)) return { error: "Impeller diameter must be greater than 0 m." };
   const vL = parse(i.V_L);
   if (!(vL > 0)) return { error: "Working volume must be greater than 0 L." };
   const P = parse(i.P);
@@ -90,6 +100,14 @@ export function buildPlan(i: Inputs): { body: PlanBody } | { error: string } {
     return { error: "Centre EDR ε̄ must be greater than 0 W/kg." };
   if (i.centreMode === "custom_rpm" && !(parse(i.rpmCentre) > 0))
     return { error: "Centre RPM must be greater than 0." };
+  // Tests 2 and 3 use these; a blank or unusable entry is reported, never replaced by a default.
+  const error = firstInvalid([
+    ["Total feed volume", i.feedVolume, "positive"],
+    i.feedBasis === "rate" ? ["Feed rate", i.feedRate, "positive"] : ["Feed time", i.feedTime, "positive"],
+    ["Surface dissipation ratio", i.surface, "positive"], ["Mid dissipation ratio", i.mid, "positive"],
+    ["Impeller dissipation ratio", i.impeller, "positive"],
+  ]);
+  if (error) return { error };
   return {
     body: {
       reactor: i.reactor,
@@ -97,25 +115,27 @@ export function buildPlan(i: Inputs): { body: PlanBody } | { error: string } {
       T_C: T,
       P_atm: P,
       V_L: vL,
+      ...(needsDImp ? { D_imp_m: parse(i.dImp) } : {}),
       centre: i.centreMode,
-      centre_pm_W_kg: positive(i.pmCentre, 0.2),
+      // The fields a mode does not use (greyed out on the page) keep the API default.
+      centre_pm_W_kg: i.centreMode === "custom_pm" ? parse(i.pmCentre) : unused(i.pmCentre, 0.2),
       centre_rpm: i.centreMode === "custom_rpm" ? parse(i.rpmCentre) : null,
       fed_batch_volumes_L: i.fedBatch ? i.volumes.map(parse).filter((v) => Number.isFinite(v)) : [],
-      feed_volume_mL: positive(i.feedVolume, 100),
+      feed_volume_mL: parse(i.feedVolume),
       feed_basis: i.feedBasis,
-      feed_rate_mL_min: positive(i.feedRate, 5),
-      feed_time_min: positive(i.feedTime, 20),
-      surface_ratio: positive(i.surface, 0.1),
-      mid_ratio: positive(i.mid, 1),
-      impeller_ratio: positive(i.impeller, 3),
+      feed_rate_mL_min: i.feedBasis === "rate" ? parse(i.feedRate) : unused(i.feedRate, 5),
+      feed_time_min: i.feedBasis === "time" ? parse(i.feedTime) : unused(i.feedTime, 20),
+      surface_ratio: parse(i.surface),
+      mid_ratio: parse(i.mid),
+      impeller_ratio: parse(i.impeller),
     },
   };
 }
 
 /** Inputs each test's verdict depends on (Taipy invalidation scopes). */
 export function testScope(body: PlanBody, n: TestNo): Partial<PlanBody> {
-  const { reactor, fluid, T_C, P_atm, V_L, centre, centre_pm_W_kg, centre_rpm } = body;
-  const scope: Partial<PlanBody> = { reactor, fluid, T_C, P_atm, V_L, centre, centre_pm_W_kg, centre_rpm };
+  const { reactor, fluid, T_C, P_atm, V_L, D_imp_m, centre, centre_pm_W_kg, centre_rpm } = body;
+  const scope: Partial<PlanBody> = { reactor, fluid, T_C, P_atm, V_L, D_imp_m, centre, centre_pm_W_kg, centre_rpm };
   if (n >= 2) Object.assign(scope, { feed_volume_mL: body.feed_volume_mL, feed_basis: body.feed_basis, feed_rate_mL_min: body.feed_rate_mL_min, feed_time_min: body.feed_time_min });
   if (n >= 3) Object.assign(scope, { surface_ratio: body.surface_ratio, mid_ratio: body.mid_ratio, impeller_ratio: body.impeller_ratio });
   return scope;
@@ -125,7 +145,7 @@ export function testScope(body: PlanBody, n: TestNo): Partial<PlanBody> {
 export const testKey = (body: PlanBody, kpis: Record<TestNo, KpiRow[]>, n: TestNo) =>
   JSON.stringify([testScope(body, n), ([1, 2, 3] as TestNo[]).filter((t) => t <= n).map((t) => kpis[t])]);
 
-export const blankKpi = (): KpiRow => ({ name: "", unit: "", low: "", centre: "", high: "", stdDev: "", replicates: "" });
+export const blankKpi = (): KpiRow => ({ name: "", unit: "", low: "", centre: "", high: "", stdDev: "" });
 export const seedKpi = (name = "Yield", unit = "%"): KpiRow => ({ ...blankKpi(), name, unit });
 
 const rowName = (r: KpiRow) => r.name.trim() || "KPI";
@@ -139,7 +159,6 @@ export function completeKpis(rows: KpiRow[], columns: string[]): { kpis: KpiResp
     const missing = columns.filter((_, k) => Number.isNaN(vals[k]));
     if (missing.length === 0) {
       const sd = parse(r.stdDev);
-      const reps = parse(r.replicates);
       kpis.push({
         name: rowName(r),
         unit: r.unit.trim(),
@@ -147,7 +166,6 @@ export function completeKpis(rows: KpiRow[], columns: string[]): { kpis: KpiResp
         centre: vals[1],
         high: vals[2],
         std_dev: Number.isFinite(sd) ? sd : null,
-        replicates: Number.isFinite(reps) ? reps : null,
       });
     } else if (missing.length < 3) {
       incomplete.push(`${rowName(r)} (missing ${missing.join(", ")})`);

@@ -93,7 +93,7 @@ export const INITIAL: Inputs = {
   gmbZ: "3",
 };
 
-export const SUMMARY_PRE_START = "*Run the assessment to see the verdict and next steps.*";
+export const SUMMARY_PRE_START = "*Run the assessment to see each step's result, the verdict and next steps.*";
 
 /** ``core.records.sf``: blank / non-numeric text counts as 0. */
 export const sf = (v: string, fallback = 0): number => {
@@ -169,6 +169,12 @@ export function buildProtocol(i: Inputs, dhReferences: Record<string, number>): 
   const loading = toG100(sf(i.xWt, Number.NaN), i.loadingBasis);
   if (solids && (rhoP <= 0 || d50 <= 0 || !Number.isFinite(loading) || sf(i.szw) <= 0 || sf(i.gmbZ) <= 0))
     return { error: "Particle density, d50, Zwietering S and GMB z must be positive; loading ≥ 0 (below 100 wt-%)." };
+  // The Da screen is never dropped or run at an assumed temperature: say what it still needs.
+  const screening = i.daOn && !!i.daReactor;
+  if (screening && !(rpm > 0 && vl > 0))
+    return { error: "The Damköhler screen needs an agitation speed and a working volume greater than 0." };
+  if (screening && !Number.isFinite(sf(i.T, Number.NaN)))
+    return { error: "Enter the reaction temperature (Step 2): the Damköhler screen takes the fluid properties at it." };
   return {
     body: {
       reaction: { order: i.order as ProtocolBody["reaction"]["order"], k, C0_mol_L: c0, t_rxn_s: tRxn, dH_kJ_mol: sf(i.dH) },
@@ -187,10 +193,9 @@ export function buildProtocol(i: Inputs, dhReferences: Record<string, number>): 
       dh_reference_kJ_mol: i.dhAction === "estimate" ? (dhReferences[i.dhRef] ?? 0) : 0,
       c0_heat_mol_L: c0Heat,
       rho_cp_kJ_m3K: rhoCp,
-      screening_vessel:
-        i.daOn && i.daReactor && rpm > 0 && vl > 0
-          ? { reactor: i.daReactor, N_rpm: rpm, V_L: vl, solvent: i.solvent, T_C: sf(i.T, 25) }
-          : null,
+      screening_vessel: screening
+        ? { reactor: i.daReactor, N_rpm: rpm, V_L: vl, solvent: i.solvent, T_C: sf(i.T) }
+        : null,
       solids: solids
         ? {
             rho_p_kg_m3: rhoP, d50_um: d50, sphericity: 1, loading_g_per_100g: loading, zwietering_S: sf(i.szw),

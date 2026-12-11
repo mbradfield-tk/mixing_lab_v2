@@ -187,6 +187,7 @@ def compute_reactor_hydro_with_mode(
     coalescing: bool = True,
     D_mol: float = 2.3e-9,
     V_m3: float = None,
+    extra_impellers: tuple[tuple[float, float], ...] = (),
 ) -> tuple[dict, dict[str, str]]:
     """Compute hydrodynamic parameters using selected correlation mode(s).
 
@@ -219,6 +220,7 @@ def compute_reactor_hydro_with_mode(
             N=N, D_imp=D_imp, D_tank=D_tank, H=H,
             rho=rho, mu=mu, Np=Np, Nq=Nq,
             v_s=v_s, coalescing=coalescing, D_mol=D_mol, V_m3=V_m3,
+            extra_impellers=extra_impellers,
         )
         return hydro, {}
 
@@ -235,7 +237,7 @@ def compute_reactor_hydro_with_mode(
             corrs = get_correlations(reactor_name, param=p, corr_type=m)
             _corr_cache[p] = corrs[0] if corrs else None
 
-    b = hydro_basics(N, D_imp, D_tank, H, rho, mu, Np, Nq, V_m3)
+    b = hydro_basics(N, D_imp, D_tank, H, rho, mu, Np, Nq, V_m3, extra_impellers)
     V, nu, Re, Np_val, Nq_val = b["V"], b["nu"], b["Re"], b["Np"], b["Nq"]
     P, eps, eps_kg = b["P"], b["eps"], b["eps_kg"]
 
@@ -247,10 +249,11 @@ def compute_reactor_hydro_with_mode(
     if c:
         Np_val = c.func(**kw)
         sources["power_number"] = c.name
+        # A fitted / measured power number describes the whole agitator: no impeller sum.
         P = impeller_power(Np_val, rho, N, D_imp)
         eps = power_per_volume(P, V) if V > 0 else 0.0
         eps_kg = eps / rho if rho > 0 else 0.0
-        b.update(Np=Np_val, P=P, eps=eps, eps_kg=eps_kg)
+        b.update(Np=Np_val, P=P, eps=eps, eps_kg=eps_kg, impellers=1)
         kw.update(Np=Np_val, P=P, P_V=eps, eps=eps_kg, eps_kg=eps_kg)
 
     # -- Blend time --

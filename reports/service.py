@@ -182,7 +182,9 @@ def comparison_page(req: s.ComparisonPageRequest) -> s.ComparisonTables:
         feed_rows, exceeded, error = scale_up.feed_plan(info, fs.basis_reactor, fs.volume_mL,
                                                         fs.time_h)
         feed_ok = not error and not exceeded
-        if exceeded:
+        if error:
+            feed_warning = f"{feed_rows[0]['Status']} for the feed basis '{fs.basis_reactor}'."
+        elif exceeded:
             feed_warning = "Feed volume exceeds max volume for: " + "; ".join(exceeded)
 
     if feed_ok:
@@ -190,6 +192,8 @@ def comparison_page(req: s.ComparisonPageRequest) -> s.ComparisonTables:
                   f"({CorrSource(c.corr_source).label}).")
         if cmp["skipped"]:
             status += f" Skipped (missing geometry): {', '.join(cmp['skipped'])}."
+    elif feed_warning and not feed_warning.startswith("Feed volume exceeds"):
+        status = f"The fed-batch feed schedule could not be evaluated: {feed_warning}"
     else:
         status = ("Fed-batch feed volume exceeds max volume for one or more vessels — "
                   "adjust the feed schedule and recompute.")
@@ -207,8 +211,21 @@ def comparison_page(req: s.ComparisonPageRequest) -> s.ComparisonTables:
 
 
 def comparison_snapshot(req: s.ComparisonRequest) -> dict:
-    return snapshots.comparison_snapshot(services.compare(req), scale_param=req.scale_param,
+    cmp = services.compare(req)
+    snap = snapshots.comparison_snapshot(cmp, scale_param=req.scale_param,
                                          scale_basis_reactor=req.scale_basis_reactor)
+    sc, names = req.scale_up, list(req.reactors)
+    if sc is not None and len(names) >= 2 and sc.basis_reactor in names:
+        solve_rpm = sc.solve_for == "N_rpm"
+        known = {**scale_up.target_defaults(names, sc.basis_reactor, solve_rpm), **sc.fixed}
+        param = s.core_key(sc.parameter)
+        match = scale_up.scale_up_match(names, cmp["reactor_info"], cmp["inputs"], sc.basis_reactor,
+                                        param, sc.basis_N_rpm, sc.basis_V_L,
+                                        solve_rpm=solve_rpm, known=known)
+        if match is not None:
+            snap.update(scaling_results=match["results"], scaling_all_params=match["full"],
+                        scale_param=param, scale_basis_reactor=sc.basis_reactor)
+    return snap
 
 
 def comparison_envelope(req: s.ComparisonRequest, params: list[str] | None = None) -> go.Figure:
@@ -237,8 +254,10 @@ def bourne_defaults(name: str) -> s.BourneDefaults:
     v_l = range_midpoint(row, "V_L_min", "V_L_max", sf(row.get("V_L"), 1.0))
     n_rpm = range_midpoint(row, "N_rpm_min", "N_rpm_max", 300.0)
     _n, v_min, v_max = operating_window(row, n_rpm, v_l, n_pts=2)
+    d_tank, d_imp = sf(row.get("D_tank_m")), sf(row.get("D_imp_m"))
     return s.BourneDefaults(
         V_L=v_l, V_L_range=(float(v_min), float(v_max)), centre_rpm=n_rpm,
+        D_tank_m=d_tank if d_tank > 0 else None, D_imp_m=d_imp if d_imp > 0 else None,
         reactor_limits=jsonable(btables.reactor_limits(row)))
 
 
@@ -254,7 +273,8 @@ def bourne_plan_tables(req: s.BournePlanRequest) -> s.BournePlanTables:
     nq = sf(services.bourne_reactor(req.reactor).get("Nq")) or None
     hydros = [compute_reactor_hydro(
         N=r["N (RPM)"] / 60.0, D_imp=sys.D_imp, D_tank=sys.D_tank, H=sys.H_liquid, rho=sys.rho,
-        mu=sys.mu, Np=sys.Np, Nq=nq, D_mol=sys.D_mol, V_m3=sys.V_m3) for r in p.test1]
+        mu=sys.mu, Np=sys.Np, Nq=nq, D_mol=sys.D_mol, V_m3=sys.V_m3,
+        extra_impellers=sys.extra_impellers) for r in p.test1]
     t_c = req.T_C
     n_centre = p.test1[1]["N (RPM)"] if len(p.test1) > 1 else None
     return s.BournePlanTables(

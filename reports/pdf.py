@@ -662,15 +662,20 @@ def build_mixing_assessment_pdf(snap: dict) -> bytes:
     _mt_rows.append(["Free-surface kLa, Lamont-Scott (1/s)", f"{hydro['kLa_surface (1/s)']:.4g}"])
     pdf.data_table(["Parameter", "Value"], _mt_rows, col_widths=[90, 80])
 
+    _jacket_missing = heat_results.get("Jacket data missing") if heat_results else None
     if heat_results:
         pdf.sub_title("Heat Transfer")
-        _ht_rows = [
-            ["Q_gen (W)", f"{heat_results['Q_gen (W)']:.1f}"],
-            ["Q_cool (W)", f"{heat_results['Q_cool (W)']:.1f}"],
-            ["U (W/m2.K)", f"{heat_results['U (W/m²·K)']:.0f}"],
-            ["A_ht (m2)", f"{heat_results['A_ht (m²)']:.3f}"],
-            ["Q_gen/Q_cool (%)", f"{heat_results['Q_gen/Q_cool (%)']:.1f}%"],
-        ]
+        _ht_rows = [["Q_gen (W)", f"{heat_results['Q_gen (W)']:.1f}"]]
+        if _jacket_missing:
+            # No U (and so no cooling capacity) without the vessel's wall / lining data.
+            _ht_rows.append(["U, Q_cool", f"Not calculated: {_jacket_missing} not available"])
+        else:
+            _ht_rows += [
+                ["Q_cool (W)", f"{heat_results['Q_cool (W)']:.1f}"],
+                ["U (W/m2.K)", f"{heat_results['U (W/m²·K)']:.0f}"],
+                ["A_ht (m2)", f"{heat_results['A_ht (m²)']:.3f}"],
+                ["Q_gen/Q_cool (%)", f"{heat_results['Q_gen/Q_cool (%)']:.1f}%"],
+            ]
         pdf.data_table(["Parameter", "Value"], _ht_rows, col_widths=[90, 80])
 
     if particle_results:
@@ -712,7 +717,9 @@ def build_mixing_assessment_pdf(snap: dict) -> bytes:
             f"Gas-liquid: {da_text(da_gl)} (Da = {da_gl:.3g})",
             da_symbol(da_gl),
         )
-    if heat_results:
+    if heat_results and _jacket_missing:
+        pdf.assessment_box(f"Heat balance not assessed: U needs the {_jacket_missing}", "AMBER")
+    elif heat_results:
         ratio = heat_results["Q_gen/Q_cool (%)"]
         heat_col = "GREEN" if ratio < 100 else "RED"
         pdf.assessment_box(
@@ -756,7 +763,7 @@ def build_mixing_assessment_pdf(snap: dict) -> bytes:
     # ── Envelope Charts ──────────────────────────────────────────────────
     if envelope is not None:
         report_params = ["Da_micro", "Da_macro", "Da_GL", "Blend time 95% (s)", "P/V (W/L)"]
-        if heat_results:
+        if heat_results and not _jacket_missing:
             report_params.append("Q_gen/Q_cool (%)")
         add_envelope_charts(pdf, envelope, V_L, report_params)
 
@@ -1013,11 +1020,13 @@ def build_reactor_comparison_pdf(snap: dict) -> bytes:
                 "kLa (1/s)", "Torque/V (N.m/m3)",
             ]
             _cp_headers = ["Parameter"] + [sp.get("Reactor", "") for sp in scaling_all_params]
+            # Result-dict keys of the labels whose units are spelt in ASCII here.
+            _cp_keys = {"Torque/V (N.m/m3)": "Torque/V (N·m/m³)"}
             _cp_rows = []
             for p in _compare_params:
                 row = [p]
                 for sp in scaling_all_params:
-                    val = sp.get(p, 0)
+                    val = sp.get(_cp_keys.get(p, p), 0)
                     row.append(f"{val:.4g}" if isinstance(val, (int, float)) and np.isfinite(val) else "N/A")
                 _cp_rows.append(row)
             _n_cols = len(_cp_headers)
@@ -1032,8 +1041,8 @@ def build_reactor_comparison_pdf(snap: dict) -> bytes:
                 for p in _compare_params:
                     row = [p]
                     for sp in scaling_all_params:
-                        b_val = _basis_sp.get(p, 0)
-                        t_val = sp.get(p, 0)
+                        b_val = _basis_sp.get(_cp_keys.get(p, p), 0)
+                        t_val = sp.get(_cp_keys.get(p, p), 0)
                         if (isinstance(b_val, (int, float)) and np.isfinite(b_val)
                                 and b_val != 0 and isinstance(t_val, (int, float))
                                 and np.isfinite(t_val)):
@@ -1789,6 +1798,11 @@ def _heat_transfer_reaction_pdf_body(pdf: "MixingReport", snap: dict) -> None:
         pdf.data_table(["Metric", "Value"], _rows, col_widths=[90, 80])
 
 
+def _sim_time(minutes: float) -> str:
+    """Simulated time-to-target; infinite when the profile never reaches the target."""
+    return f"{minutes:.1f} min" if np.isfinite(minutes) else "target not reached"
+
+
 def build_heat_transfer_pdf(snap: dict) -> bytes:
     mode = snap.get("mode", "heat_cool")
     reactor_name = snap.get("reactor", "Manual entry")
@@ -1900,8 +1914,8 @@ def build_heat_transfer_pdf(snap: dict) -> bytes:
         ("Initial dT/dt (deg C/min)", f"{time_estimates['dT_dt_init']:.3f}"),
         ("Analytical time (log-mean)", f"{time_estimates['t_analytical_min']:.1f} min"
          if time_estimates["t_analytical_min"] < 1e6 else "inf"),
-        ("Simulated (const. jacket)", f"{time_estimates['t_sim_const_min']:.1f} min"),
-        ("Simulated (variable jacket)", f"{time_estimates['t_sim_var_min']:.1f} min"),
+        ("Simulated (const. jacket)", _sim_time(time_estimates["t_sim_const_min"])),
+        ("Simulated (variable jacket)", _sim_time(time_estimates["t_sim_var_min"])),
     ]
     pdf.metric_table(te_rows, cols=1)
     pdf.ln(4)

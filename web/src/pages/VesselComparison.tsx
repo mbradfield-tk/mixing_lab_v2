@@ -11,8 +11,10 @@ import { NoticeBar, useNotice } from "../components/Notice";
 import { PropertyTable } from "../components/PropertyTable";
 import { ResultTable } from "../components/ResultTable";
 import { CaseBar } from "../components/CaseBar";
-import { Card, ErrorNote, MenuIcon, PageLink, PageTitle } from "../components/ui";
-import { usePageRef, usePageState } from "../state/pageState";
+import { Card, ComputeStatus, ErrorNote, MenuIcon, PageLink, PageTitle } from "../components/ui";
+import { useAutoCompute, useSequence } from "../hooks";
+import { mergeKnown, usePageRef, usePageState, type CaseFile } from "../state/pageState";
+import { ruleError, type Rule } from "../validate";
 import { VesselViewer, type VesselMedia } from "../components/VesselViewer";
 import { downloadBlob } from "./assessment/model";
 import { COALESCENCE, DEFAULT_VESSELS, INITIAL, buildRequests, kineticsCaption, type Inputs, type PageRequest } from "./comparison/model";
@@ -51,11 +53,13 @@ function PerVesselInputs({
   vessels,
   values,
   onChange,
+  rule = "positive",
 }: {
   title: string;
   vessels: string[];
   values: Record<string, string>;
   onChange: (values: Record<string, string>) => void;
+  rule?: Rule;
 }) {
   return (
     <table className="narrow-table">
@@ -66,20 +70,29 @@ function PerVesselInputs({
         </tr>
       </thead>
       <tbody>
-        {vessels.map((v) => (
-          <tr key={v}>
-            <td>{v}</td>
-            <td>
-              <input
-                type="number"
-                step="any"
-                aria-label={`${title} for ${v}`}
-                value={values[v] ?? ""}
-                onChange={(e) => onChange({ ...values, [v]: e.target.value })}
-              />
-            </td>
-          </tr>
-        ))}
+        {vessels.map((v) => {
+          const error = ruleError(values[v], rule);
+          return (
+            <tr key={v}>
+              <td>{v}</td>
+              <td>
+                <input
+                  type="number"
+                  step="any"
+                  aria-label={`${title} for ${v}`}
+                  aria-invalid={error ? true : undefined}
+                  value={values[v] ?? ""}
+                  onChange={(e) => onChange({ ...values, [v]: e.target.value })}
+                />
+                {error && (
+                  <span className="field-error" role="alert">
+                    {error}
+                  </span>
+                )}
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );
@@ -124,7 +137,8 @@ export function VesselComparison() {
       const next = { ...i };
       if (!d.corr_sources.some((c) => c.code === i.corr)) next.corr = d.corr_sources[0]?.code ?? "Literature";
       if (newReactors) {
-        next.feedPipe = Object.fromEntries(Object.entries(d.feed_pipe_mm).map(([k, v]) => [k, String(v)]));
+        // Blank (for the user to enter) where the vessel record has no feed-pipe diameter.
+        next.feedPipe = Object.fromEntries(Object.entries(d.feed_pipe_mm).map(([k, v]) => [k, v > 0 ? String(v) : ""]));
         if (!i.reactors.includes(i.feedBasis)) next.feedBasis = i.reactors[0] ?? "";
       }
       if (newBasis) {
@@ -139,9 +153,12 @@ export function VesselComparison() {
   }, [setup.data]);
 
   // --- loaders ------------------------------------------------------------
+  const begin = useSequence();
   async function loadReaction(name: string) {
     if (!name) return;
+    const current = begin("reaction");
     const kd = unwrap(await api.GET("/api/v1/kinetics/defaults", { params: { query: { reaction: name } } }));
+    if (!current()) return;
     setInputs((i) => ({
       ...i,
       reaction: name,
@@ -156,7 +173,9 @@ export function VesselComparison() {
 
   async function loadParticle(name: string) {
     if (!name) return;
+    const current = begin("particle");
     const p = unwrap(await api.GET("/api/v1/particles/{name}", { params: { path: { name } } })) as Row;
+    if (!current()) return;
     setInputs((i) => ({
       ...i,
       particle: name,
@@ -199,27 +218,50 @@ export function VesselComparison() {
   const [last, setLast] = usePageState<{ key: string; page: PageRequest; tables: Tables } | null>("last", null);
   const stale = !!last && currentKey !== last.key;
 
-  const compute = useMutation({
-    mutationFn: async (page: PageRequest) => unwrap(await api.POST("/api/v1/comparison/tables", { body: page })),
+  // The setup query fills the per-vessel defaults (feed pipes, scale-up targets); wait for it.
+  const settingUp = inputs.reactors.length > 0 && setup.isFetching;
+  const auto = useAutoCompute({
+    requestKey: currentKey,
+    resultKey: last?.key ?? null,
+    enabled: !settingUp,
+    run: async () => {
+      if (!("page" in built)) throw new Error(built.error);
+      const page = built.page;
+      return { page, tables: unwrap(await api.POST("/api/v1/comparison/tables", { body: page })) };
+    },
+    onResult: ({ page, tables }, key) => {
+      setLast({ key, page, tables });
+      if (!tables.feed_ok) setNotice({ kind: "error", text: tables.feed_warning || tables.status });
+    },
   });
+  const inputError = "error" in built && !settingUp ? built.error : null;
 
-  function onCompute() {
-    if ("error" in built) {
-      setNotice({ kind: "error", text: built.error });
-      return;
-    }
-    const page = built.page;
-    compute
-      .mutateAsync(page)
-      .then((tables) => {
-        setLast({ key: JSON.stringify(page), page, tables });
-        setNotice(
-          tables.feed_ok
-            ? { kind: "success", text: "Comparison computed." }
-            : { kind: "error", text: tables.feed_warning || tables.status },
-        );
-      })
-      .catch((e: Error) => setNotice({ kind: "error", text: e.message }));
+  /** Loads a case file; vessels that have since left the Vessel Database are dropped (and named). */
+  function importCase(file: CaseFile): string | void {
+    const next = mergeKnown(INITIAL, file.inputs);
+    const known = options.data?.reactors;
+    const dropped = known ? next.reactors.filter((r) => !known.includes(r)) : [];
+    next.reactors = next.reactors.filter((r) => !dropped.includes(r));
+    const basisDropped = !next.reactors.includes(next.basis);
+    const feedBasisDropped = !next.reactors.includes(next.feedBasis);
+    if (basisDropped) next.basis = next.reactors[0] ?? "";
+    if (feedBasisDropped) next.feedBasis = next.reactors[0] ?? "";
+    // Keep the file's per-vessel values: mark them as already applied for this selection. A
+    // dropped basis vessel's operating point does not carry over: the new basis gets its defaults.
+    const reactorsKey = next.reactors.join("|");
+    applied.current = {
+      reactors: reactorsKey,
+      basis: basisDropped ? "" : next.basis,
+      targets: basisDropped ? "" : `${reactorsKey}#${next.basis}#${next.solveFor}`,
+    };
+    initialised.current = true;
+    setInputs(next);
+    if (!dropped.length) return;
+    return (
+      `Not in the Vessel Database any more, so left out: ${dropped.join(", ")}.` +
+      (basisDropped && next.scaling ? ` The scale-up basis is now ${next.basis}, at its default operating point.` : "") +
+      (feedBasisDropped && next.fed ? ` The feed volume now applies to ${next.feedBasis}: check it.` : "")
+    );
   }
 
   const t = last?.tables;
@@ -251,6 +293,7 @@ export function VesselComparison() {
         ...last!.page.comparison,
         scale_param: last!.page.scale_up ? scaleLabel : "",
         scale_basis_reactor: last!.page.scale_up?.basis_reactor ?? "",
+        scale_up: last!.page.scale_up ?? null,
       }),
   });
   const save = useMutation({
@@ -263,12 +306,18 @@ export function VesselComparison() {
   return (
     <>
       <PageTitle pageKey="Vessel_Comparison">Vessel Comparison</PageTitle>
-      <CaseBar page="vessel-comparison" inputs={inputs} onMessage={setNotice} />
+      <CaseBar
+        page="vessel-comparison"
+        label={inputs.reactors.length ? `${inputs.reactors.length}_vessels` : ""}
+        inputs={inputs}
+        onImport={importCase}
+        onMessage={setNotice}
+      />
       <p>
         Compare the mixing performance of several vessels side-by-side. Each vessel's operating envelope is mapped
         from its RPM range and fill-volume band for a shared fluid and reaction system.
       </p>
-      <p>{t ? t.status : "Select vessels and conditions, then Compute comparison."}</p>
+      <p>{t ? t.status : "Select vessels and conditions; the comparison updates as they change."}</p>
       {options.isError && <ErrorNote error={options.error} />}
 
       <Card title="1. Reactors & Conditions">
@@ -331,9 +380,9 @@ export function VesselComparison() {
               {
                 title: "Kinetics",
                 rows: [
-                  { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.k, onChange: (k) => set({ k }) },
-                  { label: "Initial concentration C₀", unit: "mol/L", value: inputs.c0, onChange: (c0) => set({ c0 }) },
-                  { label: "Reaction time t_rxn", unit: "s (0 = from k)", value: inputs.trxn, onChange: (trxn) => set({ trxn }) },
+                  { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.k, min: 0, onChange: (k) => set({ k }) },
+                  { label: "Initial concentration C₀", unit: "mol/L", value: inputs.c0, min: 0, onChange: (c0) => set({ c0 }) },
+                  { label: "Reaction time t_rxn", unit: "s (0 = from k)", value: inputs.trxn, min: 0, onChange: (trxn) => set({ trxn }) },
                   { label: "Heat of reaction ΔH", unit: "kJ/mol", value: inputs.dH, onChange: (dH) => set({ dH }) },
                 ],
               },
@@ -367,18 +416,18 @@ export function VesselComparison() {
                     {
                       title: "Particle",
                       rows: [
-                        { label: "Density ρ_p", unit: "kg/m³", value: inputs.rhoP, onChange: (rhoP) => set({ rhoP }) },
-                        { label: "Size d50", unit: "µm", value: inputs.d50, onChange: (d50) => set({ d50 }) },
-                        { label: "Shape factor φ", unit: "–", value: inputs.phi, onChange: (phi) => set({ phi }) },
-                        { label: "Solids loading", unit: "wt-%", value: inputs.xWt, onChange: (xWt) => set({ xWt }) },
+                        { label: "Density ρ_p", unit: "kg/m³", value: inputs.rhoP, positive: true, onChange: (rhoP) => set({ rhoP }) },
+                        { label: "Size d50", unit: "µm", value: inputs.d50, positive: true, onChange: (d50) => set({ d50 }) },
+                        { label: "Shape factor φ", unit: "–", value: inputs.phi, positive: true, max: 1, onChange: (phi) => set({ phi }) },
+                        { label: "Solids loading", unit: "g/100 g liquid", value: inputs.xWt, min: 0, onChange: (xWt) => set({ xWt }) },
                       ],
                     },
                     {
                       title: "Suspension constants",
                       rows: [
-                        { label: "Zwietering S", unit: "–", value: inputs.szw, onChange: (szw) => set({ szw }) },
-                        { label: "GMB z", unit: "–", value: inputs.gmbZ, onChange: (gmbZ) => set({ gmbZ }) },
-                        { label: "Clearance C/D", unit: "–", value: inputs.cd, onChange: (cd) => set({ cd }) },
+                        { label: "Zwietering S", unit: "–", value: inputs.szw, positive: true, onChange: (szw) => set({ szw }) },
+                        { label: "GMB z", unit: "–", value: inputs.gmbZ, positive: true, onChange: (gmbZ) => set({ gmbZ }) },
+                        { label: "Clearance C/D", unit: "–", value: inputs.cd, positive: true, onChange: (cd) => set({ cd }) },
                       ],
                     },
                   ]}
@@ -403,7 +452,7 @@ export function VesselComparison() {
                       {
                         title: "Sparging",
                         rows: [
-                          { label: "Superficial gas velocity v_s", unit: "m/s", value: inputs.vs, onChange: (vs) => set({ vs }) },
+                          { label: "Superficial gas velocity v_s", unit: "m/s", value: inputs.vs, min: 0, onChange: (vs) => set({ vs }) },
                           {
                             label: "Liquid type (for kLa)",
                             value: inputs.coalescing,
@@ -441,14 +490,15 @@ export function VesselComparison() {
                           onChange: (feedLocation) => set({ feedLocation }),
                         },
                         { label: "Basis vessel", value: inputs.feedBasis, options: vessels, onChange: (feedBasis) => set({ feedBasis }) },
-                        { label: "Feed volume", unit: "mL", value: inputs.feedVolume, onChange: (feedVolume) => set({ feedVolume }) },
-                        { label: "Feed time", unit: "h", value: inputs.feedTime, onChange: (feedTime) => set({ feedTime }) },
+                        { label: "Feed volume", unit: "mL", value: inputs.feedVolume, min: 0, onChange: (feedVolume) => set({ feedVolume }) },
+                        { label: "Feed time", unit: "h", value: inputs.feedTime, positive: true, onChange: (feedTime) => set({ feedTime }) },
                       ],
                     },
                   ]}
                 />
                 <p>
-                  <strong>Feed pipe diameter per vessel</strong> — defaults from each reactor's recorded feed-pipe ID; edit to override.
+                  <strong>Feed pipe diameter per vessel</strong> — filled from each reactor's recorded feed-pipe ID (edit to
+                  override); enter it where none is recorded.
                 </p>
                 <PerVesselInputs title="Feed pipe ID (mm)" vessels={vessels} values={inputs.feedPipe} onChange={(feedPipe) => set({ feedPipe })} />
               </>
@@ -480,8 +530,8 @@ export function VesselComparison() {
                         options: (setup.data?.scalable ?? []).map((p) => ({ code: p.field, label: p.label })),
                         onChange: (scaleParam) => set({ scaleParam }),
                       },
-                      { label: "Basis stir speed", unit: "RPM", value: inputs.basisRpm, onChange: (basisRpm) => set({ basisRpm }) },
-                      { label: "Basis volume", unit: "L", value: inputs.basisVol, onChange: (basisVol) => set({ basisVol }) },
+                      { label: "Basis stir speed", unit: "RPM", value: inputs.basisRpm, positive: true, onChange: (basisRpm) => set({ basisRpm }) },
+                      { label: "Basis volume", unit: "L", value: inputs.basisVol, positive: true, onChange: (basisVol) => set({ basisVol }) },
                     ],
                   },
                   {
@@ -514,14 +564,7 @@ export function VesselComparison() {
         )}
       </Card>
 
-      <button type="button" className={`compute-btn ${!ready || stale ? "primary" : "done"}`} disabled={compute.isPending} onClick={onCompute}>
-        {compute.isPending ? "Computing…" : "Compute comparison"}
-      </button>
-      {stale && (
-        <p className="stale-note">
-          ⚠️ Inputs changed since the last run — click <em>Compute comparison</em> to refresh.
-        </p>
-      )}
+      <ComputeStatus inputError={inputError} error={auto.error} pending={auto.pending || settingUp} onRetry={auto.retry} />
 
       {t && !t.feed_ok && t.feed_plan.length > 0 && (
         <Card title="Fed-Batch Feed Plan">
@@ -559,7 +602,7 @@ export function VesselComparison() {
               placeholder="Select parameters"
             />
             {envelope.isError && <ErrorNote error={envelope.error} />}
-            <Chart figure={envelope.data?.figures.envelope} />
+            <Chart figure={envSelected.length > 0 ? envelope.data?.figures.envelope : undefined} />
           </Card>
 
           {t.heat.length > 0 && (

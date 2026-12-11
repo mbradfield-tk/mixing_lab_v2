@@ -2,6 +2,7 @@
 
 import os
 import sys
+from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,7 @@ GEO = VesselGeometry(D_tank=0.3, D_imp=0.1, H_max=0.4, Np=1.27, Nq=0.79)
 WATER = op.Fluid("Water", 997.0, 0.00089, 2.3e-9)
 RXN = op.Reaction("1", 0.01, 1.0, 100.0, dH=-100.0)
 SOLIDS = op.Solids(rho_p=1500.0, d50_um=100.0, phi=1.0, x_wt=5.0)
+WALLED = replace(GEO, shell_material="stainless steel", wall_thickness_mm=5.0)
 
 
 def _inp(**kw) -> op.PointInputs:
@@ -52,11 +54,36 @@ def test_k_sl_uses_settling_velocity_so_is_speed_independent():
 
 
 def test_signed_driving_force_gives_no_cooling_from_a_warmer_coolant():
-    cooled = op.evaluate_point(_inp(heat=op.Heat(25.0, 15.0)), 3.0, 10.0)
-    warm = op.evaluate_point(_inp(heat=op.Heat(25.0, 35.0)), 3.0, 10.0)
+    cooled = op.evaluate_point(_inp(geometry=WALLED, heat=op.Heat(25.0, 15.0)), 3.0, 10.0)
+    warm = op.evaluate_point(_inp(geometry=WALLED, heat=op.Heat(25.0, 35.0)), 3.0, 10.0)
     assert cooled["Q_cool (W)"] > 0
     assert warm["Q_cool (W)"] == 0.0
     assert warm["Q_gen/Q_cool (%)"] == np.inf
+
+
+def test_u_is_not_calculated_without_wall_or_lining_data():
+    bare = op.evaluate_point(_inp(heat=op.Heat(25.0, 15.0)), 3.0, 10.0)
+    assert bare["Jacket data missing"] == "wall material, wall thickness"
+    assert bare["Q_gen (W)"] > 0 and "U (W/m²·K)" not in bare and "Q_cool (W)" not in bare
+    lined = replace(WALLED, lined=True)
+    assert op.evaluate_point(_inp(geometry=lined, heat=op.Heat(25.0, 15.0)), 3.0, 10.0)[
+        "Jacket data missing"] == "lining material, lining thickness"
+    glass = replace(lined, lining_material="glass", lining_thickness_mm=1.5)
+    u_lined = op.evaluate_point(_inp(geometry=glass, heat=op.Heat(25.0, 15.0)), 3.0, 10.0)["U (W/m²·K)"]
+    u_bare = op.evaluate_point(_inp(geometry=WALLED, heat=op.Heat(25.0, 15.0)), 3.0, 10.0)["U (W/m²·K)"]
+    assert 0 < u_lined < u_bare
+
+
+def test_power_sums_the_impellers_below_the_liquid_surface():
+    # Second impeller (Np 1.27, D 0.1 m) with its blade centre 0.2 m above the vessel bottom.
+    two = replace(GEO, more_impellers=((1.27, 0.1, 0.2),))
+    single = op.hydro(_inp(), 3.0, 20.0)
+    covered = op.hydro(_inp(geometry=two), 3.0, 20.0)       # level ~0.28 m: both submerged
+    uncovered = op.hydro(_inp(geometry=two), 3.0, 10.0)     # level ~0.14 m: impeller 2 is dry
+    assert covered["Power (W)"] == pytest.approx(2 * single["Power (W)"])
+    assert covered["Impellers in power"] == 2 and uncovered["Impellers in power"] == 1
+    assert uncovered["Power (W)"] == pytest.approx(op.hydro(_inp(), 3.0, 10.0)["Power (W)"])
+    assert covered["Tip speed (m/s)"] == single["Tip speed (m/s)"] and covered["Re"] == single["Re"]
 
 
 def test_surface_kla_feeds_da_gl_without_a_gas_phase():

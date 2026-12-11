@@ -76,6 +76,10 @@ def estimate_jacket_area(D_tank: float, H: float,
         R = D_tank / 2.0
         # Wetted cone = lateral surface area = A_flat * sqrt(1 + (h/R)^2).
         A_dish_full = A_flat * np.sqrt(1.0 + (h_dish / R) ** 2) if R > 0 else A_flat
+    elif "hemi" in dish or "round" in dish:
+        h_dish = measured_height if measured_height > 0 else D_tank / 2
+        # Spherical cap of depth h on a base of radius R: area = pi * (R^2 + h^2).
+        A_dish_full = np.pi * ((D_tank / 2.0) ** 2 + h_dish**2)
     else:
         h_dish = measured_height
         A_dish_full = A_flat
@@ -237,8 +241,19 @@ DEFAULT_NUSSELT = "Chilton–Drew–Jebens (paddle)"
 # Lookup helpers
 # ---------------------------------------------------------------------------
 
+class JacketDataMissing(ValueError):
+    """The wall (and, for a lined vessel, lining) data needed for U is not available.
+    ``missing`` names the items, e.g. ``["wall thickness", "lining thickness"]``."""
+
+    def __init__(self, missing: list[str]):
+        self.missing = list(missing)
+        super().__init__("U is not calculated: " + ", ".join(self.missing) + " not provided.")
+
+
 def _lookup_wall_k(material: str) -> float | None:
     mat = str(material).lower().strip() if material else ""
+    if not mat:
+        return None
     for key, k in WALL_CONDUCTIVITY.items():
         if key in mat or mat in key:
             return k
@@ -257,6 +272,36 @@ def _lookup_lining_k(lining_material: str) -> tuple[float, float] | None:
     return None
 
 
+def jacket_wall_resistance(material: str, wall_thickness_mm: float, *, lined: bool = False,
+                           lining_material: str = "", lining_thickness_mm: float = 0.0) -> float:
+    """Conduction resistance (m²·K/W) of the vessel wall plus, for a lined vessel, its lining.
+
+    Nothing is assumed: an unknown wall material or thickness, or (for a lined vessel) an
+    unknown lining material or thickness, raises :class:`JacketDataMissing`. A vessel
+    counts as lined when ``lined`` is set or a lining material is named.
+    """
+    missing = []
+    k_wall = _lookup_wall_k(material)
+    if k_wall is None:
+        missing.append("wall material")
+    if not wall_thickness_mm or not wall_thickness_mm > 0:
+        missing.append("wall thickness")
+    lining = str(lining_material or "").strip()
+    has_lining = lined or lining.lower() not in ("", "none", "no")
+    lining_info = _lookup_lining_k(lining) if has_lining else None
+    if has_lining:
+        if lining_info is None:
+            missing.append("lining material")
+        if not lining_thickness_mm or not lining_thickness_mm > 0:
+            missing.append("lining thickness")
+    if missing:
+        raise JacketDataMissing(missing)
+    resistance = (wall_thickness_mm / 1000.0) / k_wall
+    if lining_info is not None:
+        resistance += (lining_thickness_mm / 1000.0) / lining_info[0]
+    return resistance
+
+
 def _lookup_solvent_thermal(fluid_name: str) -> tuple[float, float] | None:
     """Return (k_fluid, Cp) for a fluid name.
 
@@ -264,19 +309,26 @@ def _lookup_solvent_thermal(fluid_name: str) -> tuple[float, float] | None:
     temperature-dependent source).  Falls back to the legacy
     ``SOLVENT_THERMAL`` dict for solvents not in the database.
     """
-    from utils.solvent_properties import get_properties as _sp_get, list_solvents as _sp_list
+    from utils.solvent_properties import (
+        get_properties as _sp_get, list_solvents as _sp_list, resolve_solvent_name as _sp_resolve,
+    )
+
+    def _strip(text: str) -> str:
+        return _re.sub(r"\s*\(.*?\)\s*$", "", text).strip().lower()
 
     name = str(fluid_name).strip()
-    base = _re.sub(r"\s*\(.*?\)\s*$", "", name).strip().lower()
+    base = _strip(name)
 
-    # Try solvent_properties (canonical source)
-    for sname in _sp_list():
-        if sname.lower() == base or base in sname.lower():
-            try:
-                props = _sp_get(sname, T_C=25.0)
-                return (props["k_W_per_mK"], props["Cp_J_per_kgK"])
-            except Exception:
-                break
+    # Try solvent_properties (canonical source): exact name or alias only. A substring match
+    # would return 2-MeTHF for "THF" and the first solvent in the list for a blank name.
+    sname = _sp_resolve(name) or _sp_resolve(base) or next(
+        (s for s in _sp_list() if base and base in (s.lower(), _strip(s))), None)
+    if sname:
+        try:
+            props = _sp_get(sname, T_C=25.0)
+            return (props["k_W_per_mK"], props["Cp_J_per_kgK"])
+        except Exception:
+            pass
 
     # Fallback to legacy dict
     if base in SOLVENT_THERMAL:
@@ -296,11 +348,17 @@ def estimate_U_detailed(
     rho: float, mu: float,
     material: str = "", lining_material: str = "",
     wall_thickness_mm: float = 0.0,
+    lined: bool = False, lining_thickness_mm: float = 0.0,
     fluid_name: str = "", Cp: float = 0.0, k_fluid: float = 0.0,
     jacket_htc: float = 0.0, fouling: float = FOULING_DEFAULT,
 ) -> tuple[float, list[str]]:
-    """Estimate U via individual resistances with Nusselt correlations."""
+    """Overall U from the individual resistances (process film via a Nusselt correlation,
+    wall, lining, jacket film, fouling). Raises :class:`JacketDataMissing` when the wall or
+    lining data is incomplete - no wall or lining resistance is ever assumed."""
     warnings: list[str] = []
+    R_wall = jacket_wall_resistance(material, wall_thickness_mm, lined=lined,
+                                    lining_material=lining_material,
+                                    lining_thickness_mm=lining_thickness_mm)
 
     if Cp <= 0 or k_fluid <= 0:
         lookup = _lookup_solvent_thermal(fluid_name)
@@ -329,35 +387,6 @@ def estimate_U_detailed(
     Pr = Cp * mu / k_fluid
     Nu = nusselt_jacket(Re, Pr, 1.0, DEFAULT_NUSSELT)
     h_i = Nu * k_fluid / D_tank
-
-    k_wall = _lookup_wall_k(material)
-    wall_m = wall_thickness_mm / 1000.0 if wall_thickness_mm > 0 else 0.0
-
-    R_wall = 0.0
-    if k_wall is not None and wall_m > 0:
-        R_wall = wall_m / k_wall
-    elif k_wall is not None and wall_m == 0:
-        warnings.append("Wall thickness unknown – wall resistance omitted")
-    elif wall_m > 0:
-        k_wall = WALL_CONDUCTIVITY["stainless steel"]
-        R_wall = wall_m / k_wall
-        warnings.append(f"Wall material unknown – assumed SS (k={k_wall} W/m·K)")
-    else:
-        warnings.append("Wall thickness and material unknown – wall resistance omitted")
-
-    _lining_info = _lookup_lining_k(lining_material)
-    if _lining_info is not None:
-        _k_lining, _t_lining = _lining_info
-        R_lining = _t_lining / _k_lining
-        R_wall += R_lining
-        _lining_label = str(lining_material).strip()
-        warnings.append(
-            f"Lining: {_lining_label} "
-            f"(k={_k_lining} W/m·K, t={_t_lining*1000:.1f} mm)"
-        )
-        if wall_m == 0 and k_wall is None:
-            R_wall += 0.010 / WALL_CONDUCTIVITY["stainless steel"]
-            warnings.append(f"Shell unknown – assumed 10 mm SS behind {_lining_label} lining")
 
     h_o = jacket_htc if jacket_htc > 0 else JACKET_HTC_DEFAULT
     if jacket_htc <= 0:

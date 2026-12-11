@@ -16,6 +16,7 @@ MT_COLUMNS = ["Transfer path", "kLa (1/s)", "Demand 1/t_rxn (1/s)", "Capacity / 
 HYDRO_ROWS = [
     ("Re", "Reynolds number", "–"),
     ("Power (W)", "Power", "W"),
+    ("Impellers in power", "Impellers in power draw", "–"),
     ("P/V (W/L)", "Power per volume", "W/L"),
     ("EDR ε̄ (W/kg)", "Energy dissipation rate ε̄", "W/kg"),
     ("Tip speed (m/s)", "Tip speed", "m/s"),
@@ -127,7 +128,7 @@ def assessment_tables(hydro: dict, n_rpm: float, t_rxn: float, *, solids_on: boo
             dam_rows.append({"Type": "Solid–liquid mass transfer", "Damköhler": "Da_SL", "Value": f"{hydro['Da_SL']:.3g}", "Regime": regime(hydro["Da_SL"])})
 
     if "Q_gen (W)" in hydro:
-        q_gen, q_cool = hydro["Q_gen (W)"], hydro["Q_cool (W)"]
+        q_gen = hydro["Q_gen (W)"]
         rows = [{"Parameter": "Heat generation Q_gen", "Value": f"{q_gen:,.1f}", "Units": "W"}]
         q_load = q_gen
         if "Q_feed (W)" in hydro:
@@ -137,20 +138,33 @@ def assessment_tables(hydro: dict, n_rpm: float, t_rxn: float, *, solids_on: boo
                  "Units": "W"},
                 {"Parameter": "Net heat load Q_gen + Q_feed", "Value": f"{q_load:,.1f}", "Units": "W"},
             ]
-        balance = (heat_balance_assessment(q_load, q_cool)
-                   if q_load > 0 or "Q_feed (W)" not in hydro
-                   else "Net cooling by the feed - no heat to remove")
-        heat = pd.DataFrame(rows + [
-            *([{"Parameter": "Coolant (HTF)",
-                "Value": hydro["Coolant (HTF)"] + (f" ⚠️ {hydro['HTF note']}" if hydro.get("HTF note") else ""),
-                "Units": "–"},
-               {"Parameter": "Jacket-side h_o", "Value": f"{hydro['h_o jacket (W/m²·K)']:,.0f}",
-                "Units": "W/m²·K"}] if "Coolant (HTF)" in hydro else []),
-            {"Parameter": "Overall U", "Value": f"{hydro['U (W/m²·K)']:,.1f}", "Units": "W/m²·K"},
-            {"Parameter": "Jacket area A", "Value": f"{hydro['A_ht (m²)']:,.4g}", "Units": "m²"},
-            {"Parameter": "Cooling capacity Q_cool", "Value": f"{q_cool:,.1f}", "Units": "W"},
-            {"Parameter": "Balance", "Value": balance, "Units": "–"},
-        ])
+        if "Coolant (HTF)" in hydro:
+            rows += [
+                {"Parameter": "Coolant (HTF)",
+                 "Value": hydro["Coolant (HTF)"] + (f" ⚠️ {hydro['HTF note']}" if hydro.get("HTF note") else ""),
+                 "Units": "–"},
+                {"Parameter": "Jacket-side h_o", "Value": f"{hydro['h_o jacket (W/m²·K)']:,.0f}",
+                 "Units": "W/m²·K"}]
+        if "Jacket data missing" in hydro:
+            # No U without the wall (and lining) data: nothing is assumed in its place.
+            rows.append({"Parameter": "Balance",
+                         "Value": f"⚠️ Not assessed - U needs the {hydro['Jacket data missing']}",
+                         "Units": "–"})
+        else:
+            q_cool = hydro["Q_cool (W)"]
+            balance = (heat_balance_assessment(q_load, q_cool)
+                       if q_load > 0 or "Q_feed (W)" not in hydro
+                       else "Net cooling by the feed - no heat to remove")
+            rows += [
+                {"Parameter": "Overall U", "Value": f"{hydro['U (W/m²·K)']:,.1f}", "Units": "W/m²·K"},
+                {"Parameter": "Jacket area A", "Value": f"{hydro['A_ht (m²)']:,.4g}", "Units": "m²"},
+                {"Parameter": "Overall UA", "Value": f"{hydro['UA (W/K)']:,.4g}", "Units": "W/K"},
+                {"Parameter": "Specific sUA (UA / working volume)",
+                 "Value": f"{hydro['sUA (W/K·m³)']:,.4g}", "Units": "W/K·m³"},
+                {"Parameter": "Cooling capacity Q_cool", "Value": f"{q_cool:,.1f}", "Units": "W"},
+                {"Parameter": "Balance", "Value": balance, "Units": "–"},
+            ]
+        heat = pd.DataFrame(rows)
     else:
         heat = pd.DataFrame(columns=TABLE_COLUMNS)
 

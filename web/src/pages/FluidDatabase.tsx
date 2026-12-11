@@ -1,18 +1,21 @@
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { useMemo, useState, type FormEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, unwrap, type Schemas } from "../api/client";
 import { useTable, type Column, type Row } from "../api/tables";
 import { AdminPanel } from "../components/Admin";
 import { Chart } from "../components/Chart";
+import { CopyTableButton } from "../components/CopyButton";
 import { AddForm, DatabaseTable, ImportExport, type Field } from "../components/Database";
 import { DataTable } from "../components/DataTable";
 import { Molecule, solventStructureCaption } from "../components/Molecule";
 import { NoticeBar, useNotice, type Notice } from "../components/Notice";
 import { PropertyTable, type PropertyRow } from "../components/PropertyTable";
-import { Card, ErrorNote, PageTitle } from "../components/ui";
+import { Card, ComputeStatus, ErrorNote, PageTitle } from "../components/ui";
+import { useAutoCompute } from "../hooks";
+import { firstInvalid, ruleError, type Check } from "../validate";
 import { formatE, formatF, formatG } from "../format";
-import { csvBlob, copyText, downloadBlob, toTsv } from "./assessment/model";
+import { csvBlob, copyText, downloadBlob } from "./assessment/model";
 
 const TABS = [
   ["library", "Solvent Library"],
@@ -50,13 +53,7 @@ function ExportButtons({ rows, csvName, run }: { rows: Record<string, string>[];
       <button type="button" className="link-btn" onClick={() => downloadBlob(csvBlob(rows), csvName)}>
         Download CSV
       </button>
-      <button
-        type="button"
-        className="link-btn"
-        onClick={() => void run(copyText(toTsv(rows)), "Table copied to clipboard.").catch(() => undefined)}
-      >
-        Copy table
-      </button>
+      <CopyTableButton rows={rows} copy={(text) => run(copyText(text), "Table copied to clipboard.")} />
     </div>
   );
 }
@@ -140,12 +137,15 @@ function PropertiesTab({ run }: { run: Run }) {
   const [T, setT] = useState("25");
   const body = { name: solvent, P_atm: Number(P), T_C: Number(T) };
   const ready = Number.isFinite(body.T_C) && Number.isFinite(body.P_atm) && body.P_atm > 0 && T !== "" && P !== "";
+  // Keep the previous result on screen while T / P change, but never another solvent's data.
+  const sameSolvent = <D,>(prev: D | undefined, prevQuery?: { queryKey: readonly unknown[] }) =>
+    (prevQuery?.queryKey[2] as typeof body | undefined)?.name === solvent ? prev : undefined;
 
   const state = useQuery({
     queryKey: ["fluids", "state", body],
     queryFn: async () => unwrap(await api.POST("/api/v1/fluids/solvent-state", { body })) as Row,
     enabled: ready,
-    placeholderData: keepPreviousData,
+    placeholderData: sameSolvent,
   });
   const chart = useQuery({
     queryKey: ["charts", "solvent-properties", body],
@@ -157,7 +157,7 @@ function PropertiesTab({ run }: { run: Run }) {
         }),
       ),
     enabled: ready,
-    placeholderData: keepPreviousData,
+    placeholderData: sameSolvent,
   });
 
   const s = state.data;
@@ -370,39 +370,56 @@ function BlendTab({ run }: { run: Run }) {
   const [basis, setBasis] = useState<"volume" | "mass">("volume");
   const [inputs, setInputs] = useState({ T: "25", speed: "5", D: "0.05", H: "1", sigma: "0.01" });
 
-  const compute = useMutation({
-    mutationFn: async (body: BlendRequest) => {
+  // The blend follows its inputs; a blank or unusable entry is reported, never read as 0.
+  const inputError = !components.length
+    ? null
+    : firstInvalid([
+        ...components.map((c): Check => [`The amount of ${c.name}`, c.amount, "nonNegative"]),
+        ["Temperature", inputs.T, "number"], ["Impeller speed", inputs.speed, "nonNegative"],
+        ["Impeller diameter", inputs.D, "nonNegative"], ["Separation height", inputs.H, "nonNegative"],
+        ["Interfacial tension", inputs.sigma, "nonNegative"],
+      ]) ?? (components.some((c) => Number(c.amount) > 0) ? null : "Give at least one component an amount above 0.");
+  const body: BlendRequest | null =
+    components.length && !inputError
+      ? {
+          components: components.map((c) => ({ name: c.name, amount: Number(c.amount) })),
+          basis,
+          T_C: Number(inputs.T),
+          dispersion_speed_1_s: Number(inputs.speed),
+          dispersion_D_imp_m: Number(inputs.D),
+          dispersion_H_m: Number(inputs.H),
+          interfacial_tension_N_m: Number(inputs.sigma),
+        }
+      : null;
+  const requestKey = body ? JSON.stringify(body) : null;
+  type Blend = { key: string; result: Schemas["BlendResult"]; figure: Schemas["ChartResult"]["figures"][string] };
+  const [last, setLast] = useState<Blend | null>(null);
+  const auto = useAutoCompute({
+    requestKey,
+    resultKey: last?.key ?? null,
+    run: async () => {
+      const request = body!;
       const [result, chart] = await Promise.all([
-        api.POST("/api/v1/fluids/blend", { body }).then(unwrap),
-        api
-          .POST("/api/v1/charts/{kind}", { params: { path: { kind: "blend-phases" } }, body })
-          .then(unwrap),
+        api.POST("/api/v1/fluids/blend", { body: request }).then(unwrap),
+        api.POST("/api/v1/charts/{kind}", { params: { path: { kind: "blend-phases" } }, body: request }).then(unwrap),
       ]);
       return { result, figure: chart.figures.phases };
     },
+    onResult: (r, key) => setLast({ key, ...r }),
   });
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    compute.mutate({
-      components: components.map((c) => ({ name: c.name, amount: Number(c.amount) })),
-      basis,
-      T_C: Number(inputs.T),
-      dispersion_speed_1_s: Number(inputs.speed),
-      dispersion_D_imp_m: Number(inputs.D),
-      dispersion_H_m: Number(inputs.H),
-      interfacial_tension_N_m: Number(inputs.sigma),
-    });
-  }
+  // Results belong to the blend on screen: none once every component is removed.
+  const shown = components.length ? last : null;
+  const blendStale = !!shown && shown.key !== requestKey;
 
   const numberRow = (key: keyof typeof inputs, label: string, unit: string): PropertyRow => ({
     label,
     unit,
     value: inputs[key],
+    ...(key === "T" ? {} : { min: 0 }),
     onChange: (v) => setInputs({ ...inputs, [key]: v }),
   });
 
-  const res = compute.data?.result;
+  const res = shown?.result;
   const status = res ? blendStatus(res) : null;
   const table = res ? blendRows(res) : [];
   const cols = Object.keys(table[0] ?? {});
@@ -416,7 +433,7 @@ function BlendTab({ run }: { run: Run }) {
           <strong>volume</strong> or <strong>mass</strong> basis; properties are combined with
           literature mixing rules (log-mixing viscosity, volume-additive density, etc.).
         </p>
-        <form onSubmit={submit}>
+        <form onSubmit={(e) => e.preventDefault()}>
           <div className="form-row">
             <label>
               Add component
@@ -455,6 +472,7 @@ function BlendTab({ run }: { run: Run }) {
                         step="any"
                         min="0"
                         aria-label={`Amount of ${c.name}`}
+                        aria-invalid={ruleError(c.amount, "nonNegative") ? true : undefined}
                         value={c.amount}
                         onChange={(e) =>
                           setComponents(components.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))
@@ -476,7 +494,7 @@ function BlendTab({ run }: { run: Run }) {
               </tbody>
             </table>
           ) : (
-            <p className="muted">Select two or more components, enter amounts, then compute.</p>
+            <p className="muted">Select two or more components and enter amounts; the blend updates as you go.</p>
           )}
 
           <h3>Conditions &amp; liquid-liquid dispersion screen</h3>
@@ -513,15 +531,13 @@ function BlendTab({ run }: { run: Run }) {
               ]}
             />
           </div>
-          <button type="submit" className="primary" disabled={!components.length || compute.isPending}>
-            {compute.isPending ? "Computing…" : "Compute blend"}
-          </button>
         </form>
-        {compute.isError && <ErrorNote error={compute.error} />}
+        <ComputeStatus inputError={inputError} error={auto.error} pending={auto.pending} onRetry={auto.retry} />
       </Card>
 
       {res && status && (
         <Card title="Results">
+          {blendStale && <p className="stale-note">⚠️ For the previous inputs — {inputError ? "fix the inputs to update" : "updating…"}</p>}
           <p className={`status status-${status.kind}`}>{status.text}</p>
           <div className="table-scroll">
             <table className="results">
@@ -609,7 +625,7 @@ function BlendTab({ run }: { run: Run }) {
             — densest phase at the bottom. Layer heights are proportional to volume; mutual
             solubility between phases is neglected.
           </p>
-          <Chart figure={compute.data?.figure} height={450} />
+          <Chart figure={shown?.figure} height={450} />
         </Card>
       )}
     </>

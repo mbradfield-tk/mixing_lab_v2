@@ -251,12 +251,28 @@ def compute_batch(data: dict[str, Any], htm_db: dict[str, dict[str, Any]]) -> Ba
     t_var, T_var, Tj_out = profile_variable_jacket(
         rho, v_l_m3, cp, u, area, t_start, t_target, t_jacket, m_dot_jacket, cp_jacket, p_agitator_w, q_rxn, dt, t_max
     )
-    time_const = float(t_const[-1]) if len(t_const) else np.inf
-    time_var = float(t_var[-1]) if len(t_var) else np.inf
-    q_const = u * area * (t_jacket - T_const)
+
+    def _reached(T_arr: np.ndarray) -> bool:
+        return bool(T_arr[-1] <= t_target if t_target < t_start else T_arr[-1] >= t_target)
+
+    eff = 1.0
     if m_dot_jacket > 0 and cp_jacket > 0:
         ntu = u * area / (m_dot_jacket * cp_jacket)
         eff = 1.0 - np.exp(-ntu)
+        # A limited coolant flow slows the batch by UA / (eff * m_dot * cp) relative to the
+        # constant-jacket estimate the horizon is sized from: rerun over the stretched horizon.
+        slowdown = ntu / eff if eff > 0 else 1.0
+        if not _reached(T_var) and slowdown > 1.0:
+            t_var, T_var, Tj_out = profile_variable_jacket(
+                rho, v_l_m3, cp, u, area, t_start, t_target, t_jacket, m_dot_jacket, cp_jacket, p_agitator_w, q_rxn,
+                dt * slowdown, min(t_max * slowdown, 86400.0)
+            )
+    # A profile that runs out of horizon (target unreachable, e.g. q_rxn balances the jacket)
+    # has no time-to-target.
+    time_const = float(t_const[-1]) if _reached(T_const) else np.inf
+    time_var = float(t_var[-1]) if _reached(T_var) else np.inf
+    q_const = u * area * (t_jacket - T_const)
+    if m_dot_jacket > 0 and cp_jacket > 0:
         q_var = eff * m_dot_jacket * cp_jacket * (t_jacket - T_var)
     else:
         q_var = u * area * (t_jacket - T_var)
@@ -403,6 +419,7 @@ def compute_reaction_profile(data: dict[str, Any], htm_db: dict[str, dict[str, A
 
     first = order in ("1", "pseudo-1")
     second = order in ("2", "pseudo-2")
+    zero = order == "0"
     m_cp = rho * v_l_m3 * cp                  # J/K
 
     n0 = c0 * v_l                            # mol
@@ -414,8 +431,18 @@ def compute_reaction_profile(data: dict[str, Any], htm_db: dict[str, dict[str, A
         t_char = 1.0 / k if k > 0 else np.inf
     elif second:
         t_char = 1.0 / (k * c0) if (k > 0 and c0 > 0) else np.inf
+    elif zero:
+        t_char = c0 / k if k > 0 else np.inf
     else:
         t_char = np.inf
+
+    def _rate(c: float) -> float:
+        """Reaction rate in mol/(L.s) at concentration ``c``."""
+        if first:
+            return k * c
+        if second:
+            return k * c * c
+        return k if c > 0 else 0.0
 
     def _summary(peak_t, t_peak, t_complete, q_rxn_max, final_x) -> pd.DataFrame:
         return pd.DataFrame(
@@ -447,11 +474,13 @@ def compute_reaction_profile(data: dict[str, Any], htm_db: dict[str, dict[str, A
         )
 
     # Integrate to ~99.5% conversion so the 99% completion check fires with
-    # margin (first order needs ~5.3/k; second order ~199/(k*C0)).
+    # margin (first order needs ~5.3/k; second order ~199/(k*C0); zero order C0/k).
     if first:
         t_span = -np.log(1.0 - 0.995) / k
-    else:
+    elif second:
         t_span = 0.995 / (0.005 * k * c0)
+    else:
+        t_span = c0 / k
     t_max = min(max(t_span, 60.0), 86400.0)
     steps = 5000
     dt = t_max / steps
@@ -462,7 +491,9 @@ def compute_reaction_profile(data: dict[str, Any], htm_db: dict[str, dict[str, A
     q_jac = np.zeros(steps + 1)
     T[0] = t_start
     C[0] = c0
-    q_rxn[0] = -dh_kj * 1000.0 * ((k * c0 if first else k * c0 * c0) * v_l)
+    # A step never consumes more reagent than is left, so the heat released stays n0 * dH
+    # however fast the kinetics are relative to the time step.
+    q_rxn[0] = -dh_kj * 1000.0 * (min(_rate(c0), c0 / dt) * v_l)
     q_jac[0] = u * area * (t_jacket - t_start)
 
     c_complete = 0.01 * c0  # 99% conversion
@@ -470,7 +501,7 @@ def compute_reaction_profile(data: dict[str, Any], htm_db: dict[str, dict[str, A
     for i in range(1, steps + 1):
         c_prev = max(C[i - 1], 0.0)
         t_prev = T[i - 1]
-        rc = k * c_prev if first else k * c_prev * c_prev       # mol/(L.s)
+        rc = min(_rate(c_prev), c_prev / dt)                     # mol/(L.s)
         r_mol_s = rc * v_l                                       # mol/s
         qr = -dh_kj * 1000.0 * r_mol_s                          # W (+ exothermic)
         qj = u * area * (t_jacket - t_prev)                     # W

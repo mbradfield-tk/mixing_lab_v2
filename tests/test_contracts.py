@@ -41,15 +41,18 @@ def _va_request(full: bool = False) -> s.PointRequest:
 def test_evaluate_matches_vessel_assessment(scenario, full):
     got = _strict(svc.evaluate(_va_request(full)))
     want = GOLDEN[scenario]["hydro"]
+    text = {"assessment", s.CORE_KEYS["Da_GL basis"], s.CORE_KEYS["Jacket data missing"]}
     for key, value in want.items():
         field = s.CORE_KEYS[key]
-        if isinstance(value, str) and field != "assessment":
+        if isinstance(value, str) and field not in text:
             assert got[field] is None, key            # golden stores non-finite as text
         elif isinstance(value, str):
             assert got[field] == value
         else:
             assert _close(got[field], value), key
     assert got["extra"] == {}
+    # No U without the vessel's wall data (va_default); with it, the heat balance is complete.
+    assert (got["U_W_m2K"] is None) == (got["jacket_data_missing"] is not None) == (not full)
 
 
 @pytest.mark.parametrize("scenario, full", [("va_default", False), ("va_full", True)])

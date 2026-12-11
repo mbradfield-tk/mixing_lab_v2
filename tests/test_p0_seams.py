@@ -110,20 +110,19 @@ def test_numeric_search_and_its_guidance():
     assert "single field" in status
 
 
-def test_results_append_and_clear(tmp_path):
-    repo = _temp(repos.results, tmp_path)
-    repo.path.write_text(",".join(repo.columns) + "\n")
-    repo.append([{"reactor": "R1", "RPM": 300, "Re": "", "Assessment": "Potentially sensitive"}],
-                ANON)
-    df = repo.load()
+def test_results_append_and_clear():
+    repo = repos.SessionResults(repos.RESULT_COLUMNS, repos.RecordedResult)
+    repo.append([{"reactor": "R1", "RPM": 300, "Re": "", "Assessment": "Potentially sensitive"}], "s1")
+    df = repo.load("s1")
     assert len(df) == 1 and repos.result_counts(df) == (0, 1, 0)
     assert list(df.columns) == repo.columns and df.at[0, "RPM"] == 300
+    assert repo.load("another session").empty
     with pytest.raises(ValueError, match="^reactor: "):
-        repo.append([{"reactor": ""}], ANON)
+        repo.append([{"reactor": ""}], "s1")
     with pytest.raises(ValueError):
-        repo.append([{"reactor": "R2", "Unknown column": 1}], ANON)
-    assert repo.clear(df, ANON).empty
-    assert repo.path.read_text().strip() == ",".join(repo.columns)
+        repo.append([{"reactor": "R2", "Unknown column": 1}], "s1")
+    repo.clear("s1")
+    assert repo.load("s1").empty
 
 
 # --- catalog / services -----------------------------------------------------
@@ -135,7 +134,7 @@ def test_catalog_lists_are_sorted_and_include_custom_fluids():
 
 
 def test_heat_cool_service_matches_core_calculation():
-    req = s.HeatCoolRequest(reactor=REACTOR, T_jacket_C=-10, T_target_C=5)
+    req = s.HeatCoolRequest(reactor=REACTOR, T_jacket_C=-10, T_target_C=5, wall_thickness_mm=5)
     res = sv.heat_cool(req)
     data, htm_db, _row, _ = sv.heat_cool_inputs(req)
     assert res.coefficients.U_W_m2K == pytest.approx(compute_batch(data, htm_db).u)

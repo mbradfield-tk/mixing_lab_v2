@@ -52,11 +52,14 @@ def _volume(z_surface: np.ndarray, r: np.ndarray, bottom: np.ndarray) -> float:
 def baffle_regime(row: pd.Series) -> tuple[str, str]:
     """('full' | 'partial' | 'none' | 'unknown', description)."""
     raw = row.get("baffles")
+    text = raw.strip().lower() if isinstance(raw, str) else ""
     try:
-        n = float(raw)
+        n = 0.0 if text in ("no", "none", "unbaffled") else float(raw)
     except (TypeError, ValueError):
         n = float("nan")
     if not np.isfinite(n):
+        if text:
+            return "unknown", f"Baffles recorded as '{raw.strip()}' without a count; drawn as unbaffled (upper bound)."
         return "unknown", "Baffles not recorded; drawn as unbaffled (upper bound)."
     if n >= FULL_BAFFLES:
         return "full", f"{n:.0f} baffles: the vortex is suppressed and the surface stays essentially flat."
@@ -93,14 +96,14 @@ def vortex_state(geom: dict, row: pd.Series, level: float | None, rpm: float | N
     z0 = 0.5 * (lo + hi)
     surface = np.maximum(z0 + rise, bottom)
 
-    imp_tops = [cy + h / 2.0 for (_d, cy, h, _s, _t) in geom["impellers"]]
-    top_imp = max(imp_tops)
+    # Only impellers covered by the liquid at rest can be uncovered by the vortex.
+    imp_tops = [cy + h / 2.0 for (_d, cy, h, _s, _t) in geom["impellers"] if cy + h / 2.0 <= level]
     centre, wall = float(surface[0]), float(surface[-1])
     warnings: list[str] = []
     if regime != "full":
         if centre <= bottom[0] + 1e-6:
             warnings.append("The vortex reaches the vessel bottom (dry centre).")
-        elif centre < top_imp:
+        elif imp_tops and centre < max(imp_tops):
             warnings.append("The vortex reaches the top impeller: expect gas entrainment and "
                             "unstable power draw.")
         if wall > H + geom["top_depth"]:

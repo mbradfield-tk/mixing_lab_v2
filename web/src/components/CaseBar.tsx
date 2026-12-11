@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { caseFile, parseCaseFile, usePageReset, type CaseFile } from "../state/pageState";
+import { caseFile, parseCaseFile, usePageReset, usePageState, type CaseFile } from "../state/pageState";
 
 function download(text: string, filename: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
@@ -26,12 +26,15 @@ export function CaseBar({
   label?: string;
   inputs: object;
   extra?: Record<string, unknown>;
-  onImport?: (file: CaseFile) => void | Promise<void>;
+  /** Applies the file's inputs; a returned string is a caveat shown with the confirmation. */
+  onImport?: (file: CaseFile) => void | string | Promise<void | string>;
   onMessage: (m: { kind: "success" | "error" | "info"; text: string }) => void;
 }) {
   const reset = usePageReset();
   const fileInput = useRef<HTMLInputElement>(null);
   const [confirm, setConfirm] = useState(false);
+  // Name of the case file the inputs were last loaded from (kept across navigation).
+  const [loaded, setLoaded] = usePageState<string | null>("caseFileName", null);
 
   function onExport() {
     const date = new Date().toISOString().slice(0, 10);
@@ -47,8 +50,13 @@ export function CaseBar({
       return;
     }
     try {
-      await onImport?.(parsed.file);
-      onMessage({ kind: "success", text: `Inputs loaded from ${file.name}.` });
+      const caveat = await onImport?.(parsed.file);
+      setLoaded(file.name);
+      onMessage(
+        caveat
+          ? { kind: "info", text: `Inputs loaded from ${file.name}. ${caveat}` }
+          : { kind: "success", text: `Inputs loaded from ${file.name}.` },
+      );
     } catch (e) {
       onMessage({ kind: "error", text: `Import failed: ${(e as Error).message}` });
     }
@@ -75,6 +83,11 @@ export function CaseBar({
               if (f) void onFile(f);
             }}
           />
+          {loaded && (
+            <span className="case-loaded" title="The inputs were loaded from this case file; later edits are not saved to it">
+              Case: <strong>{loaded}</strong>
+            </span>
+          )}
         </>
       )}
       {confirm ? (

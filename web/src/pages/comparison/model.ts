@@ -1,5 +1,6 @@
 import type { Schemas } from "../../api/client";
 import { formatG } from "../../format";
+import { firstInvalid, type Check } from "../../validate";
 import { autoTrxn, type ReactionOrder } from "../assessment/model";
 
 export type ComparisonRequest = Schemas["ComparisonRequest"];
@@ -98,7 +99,6 @@ export const INITIAL: Inputs = {
 };
 
 const n = (s: string): number => (s.trim() === "" ? Number.NaN : Number(s));
-const n0 = (s: string): number => (Number.isFinite(n(s)) ? n(s) : 0);
 
 /** Effective t_rxn with the comparison page's 1 s fallback (kinetics.effective_t_rxn(fallback=1)). */
 export const comparisonTrxn = (order: string, k: number, c0: number, tSpec: number) =>
@@ -113,14 +113,45 @@ export function kineticsCaption(order: string, k: number, c0: number, tSpec: num
   return txt;
 }
 
+/** Whether the scale-up match is part of the request (needs a second vessel to match to). */
+export const scalingOn = (i: Pick<Inputs, "scaling" | "reactors">) => i.scaling && i.reactors.length >= 2;
+
 /** The comparison request (shared by tables, chart, PDF and save) and the full page request. */
 export function buildRequests(i: Inputs): { comparison: ComparisonRequest; page: PageRequest } | { error: string } {
   if (!i.reactors.length) return { error: "Select at least one vessel to compare." };
-  const required: [string, string][] = [["Temperature", i.T], ["Pressure", i.P], ["Coolant temperature", i.Tcool]];
-  const bad = required.find(([, v]) => !Number.isFinite(n(v)));
-  if (bad) return { error: `Enter a number for ${bad[0]}.` };
+  const sparged = i.gas && i.gasTransfer === "sparging";
+  const scaling = scalingOn(i);
+  const targets = scaling ? i.reactors.filter((r) => r !== i.basis) : [];
+  const targetName = i.solveFor === "N_rpm" ? "fill volume" : "stir speed";
+  // Nothing is defaulted for a blank or unusable entry: the first one is reported instead.
+  const error = firstInvalid([
+    ["Temperature", i.T, "number"], ["Pressure", i.P, "positive"], ["Coolant temperature", i.Tcool, "number"],
+    ["Rate constant k", i.k, "nonNegative"], ["Initial concentration C₀", i.c0, "nonNegative"],
+    ["Reaction time", i.trxn, "nonNegative"], ["Heat of reaction ΔH", i.dH, "number"],
+    ...(i.solids
+      ? ([
+          ["Particle density", i.rhoP, "positive"], ["Particle size d50", i.d50, "positive"],
+          ["Shape factor", i.phi, "positive"], ["Solids loading", i.xWt, "nonNegative"],
+          ["Zwietering S", i.szw, "positive"], ["GMB z", i.gmbZ, "positive"], ["Clearance C/D", i.cd, "positive"],
+        ] as Check[])
+      : []),
+    ...(sparged ? ([["Superficial gas velocity", i.vs, "nonNegative"]] as Check[]) : []),
+    ...(i.fed
+      ? ([
+          ["Feed volume", i.feedVolume, "nonNegative"], ["Feed time", i.feedTime, "positive"],
+          ...i.reactors.map((r): Check => [`Feed pipe ID for ${r}`, i.feedPipe[r], "positive"]),
+        ] as Check[])
+      : []),
+    ...(scaling
+      ? ([
+          ["Basis stir speed", i.basisRpm, "positive"], ["Basis volume", i.basisVol, "positive"],
+          ...targets.map((r): Check => [`The ${targetName} of ${r}`, i.targets[r], "positive"]),
+        ] as Check[])
+      : []),
+  ]);
+  if (error) return { error };
+  if (i.solids && n(i.phi) > 1) return { error: "Shape factor cannot be greater than 1." };
 
-  const d50 = n0(i.d50);
   const comparison: ComparisonRequest = {
     reactors: i.reactors,
     reaction_name: i.reaction,
@@ -129,50 +160,46 @@ export function buildRequests(i: Inputs): { comparison: ComparisonRequest; page:
     corr_source: i.corr as ComparisonRequest["corr_source"],
     T_coolant_C: n(i.Tcool),
     fluid: { name: i.fluid, T_C: n(i.T), P_atm: n(i.P) },
-    reaction: { order: i.order, k: n0(i.k), C0_mol_L: n0(i.c0), t_rxn_s: n0(i.trxn), dH_kJ_mol: n0(i.dH) },
+    reaction: { order: i.order, k: n(i.k), C0_mol_L: n(i.c0), t_rxn_s: n(i.trxn), dH_kJ_mol: n(i.dH) },
     gas: {
       present: i.gas,
-      v_s_m_s: i.gas && i.gasTransfer === "sparging" ? n0(i.vs) : 0,
+      v_s_m_s: sparged ? n(i.vs) : 0,
       coalescing: i.coalescing === "coalescing",
       self_aspirating: false,
       C_star_mol_L: 0,
     },
-    solids:
-      i.solids && d50 > 0
-        ? {
-            rho_p_kg_m3: n0(i.rhoP),
-            d50_um: d50,
-            sphericity: n0(i.phi),
-            loading_g_per_100g: n0(i.xWt),
-            zwietering_S: n0(i.szw) || 5.5,
-            gmb_z: n0(i.gmbZ) || 3,
-            clearance_ratio: n0(i.cd) || 0.33,
-          }
-        : null,
+    solids: i.solids
+      ? {
+          rho_p_kg_m3: n(i.rhoP),
+          d50_um: n(i.d50),
+          sphericity: n(i.phi),
+          loading_g_per_100g: n(i.xWt),
+          zwietering_S: n(i.szw),
+          gmb_z: n(i.gmbZ),
+          clearance_ratio: n(i.cd),
+        }
+      : null,
     feed: i.fed
       ? {
           location: i.feedLocation as "bulk",
-          pipe_id_mm: Object.fromEntries(i.reactors.map((r) => [r, n0(i.feedPipe[r] ?? "0")])),
+          pipe_id_mm: Object.fromEntries(i.reactors.map((r) => [r, n(i.feedPipe[r])])),
         }
       : null,
   };
   const page: PageRequest = {
     comparison,
-    scale_up:
-      i.scaling && i.reactors.length >= 2
-        ? {
-            basis_reactor: i.basis,
-            parameter: i.scaleParam,
-            basis_N_rpm: n0(i.basisRpm),
-            basis_V_L: n0(i.basisVol),
-            solve_for: i.solveFor,
-            fixed: Object.fromEntries(
-              i.reactors.filter((r) => r !== i.basis && i.targets[r] !== undefined).map((r) => [r, n0(i.targets[r])]),
-            ),
-          }
-        : null,
+    scale_up: scaling
+      ? {
+          basis_reactor: i.basis,
+          parameter: i.scaleParam,
+          basis_N_rpm: n(i.basisRpm),
+          basis_V_L: n(i.basisVol),
+          solve_for: i.solveFor,
+          fixed: Object.fromEntries(targets.map((r) => [r, n(i.targets[r])])),
+        }
+      : null,
     feed_schedule: i.fed
-      ? { basis_reactor: i.feedBasis || i.reactors[0], volume_mL: n0(i.feedVolume), time_h: n0(i.feedTime) || 1 }
+      ? { basis_reactor: i.feedBasis || i.reactors[0], volume_mL: n(i.feedVolume), time_h: n(i.feedTime) }
       : null,
   };
   return { comparison, page };

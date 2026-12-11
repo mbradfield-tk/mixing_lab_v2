@@ -288,11 +288,15 @@ def applicability_checks(hydro: dict, geometry, row, v_l: float,
     else:
         warnings.append(f"liquid height/impeller diameter = {submergence:.2f}; impeller submergence is limited")
 
-    baffles = str(row.get("baffles", "") or "").strip()
-    if baffles:
-        checks.append(f"baffling recorded ({baffles})")
-    else:
+    raw_baffles = row.get("baffles")
+    baffles = "" if raw_baffles is None or raw_baffles != raw_baffles else str(raw_baffles).strip()
+    if not baffles:
         warnings.append("baffling is not recorded; confirm the vessel configuration")
+    elif baffles.lower() in ("no", "none", "unbaffled") or _num(raw_baffles, 1.0) <= 0:
+        warnings.append("the vessel is unbaffled; the power-number and blend-time correlations assume "
+                        "baffled flow, so power draw and blending may be over-predicted")
+    else:
+        checks.append(f"baffling recorded ({baffles})")
 
     clearance = _num(row.get("imp1_clearance_m"))
     if clearance > 0:
@@ -301,8 +305,18 @@ def applicability_checks(hydro: dict, geometry, row, v_l: float,
         warnings.append("impeller clearance is not recorded")
 
     impeller_count = _num(row.get("impeller_count"), 1.0)
+    in_power = int(_num(hydro.get("Impellers in power"), 1.0))
     if impeller_count > 1:
-        warnings.append(f"multiple impellers ({impeller_count:.0f}); single-impeller correlations need review")
+        if in_power > 1:
+            warnings.append(
+                f"multiple impellers: the power is the sum of the {in_power} impellers below the liquid "
+                "surface (accurate when they are at least ~1.5–2 impeller diameters apart); Re, tip "
+                "speed, blend time and local dissipation use impeller 1 only")
+            warnings.extend(_impeller_spacing_warnings(geometry, h_liq))
+        else:
+            warnings.append(
+                f"multiple impellers ({impeller_count:.0f}) are fitted, but the power is that of impeller 1 "
+                "alone (the others are above the liquid surface, or a fitted power number is used)")
     else:
         checks.append("single impeller")
 
@@ -326,7 +340,30 @@ def applicability_checks(hydro: dict, geometry, row, v_l: float,
         _solids_checks(hydro, d_ratio, solids or {}, checks, warnings)
     else:
         checks.append("no solids loading")
+    missing = hydro.get("Jacket data missing")
+    if missing:
+        warnings.append(f"U, the cooling capacity and the heat balance are not calculated: the {missing} "
+                        "of the vessel is not available - enter it to assess heat removal")
     return {"checks": checks, "warnings": warnings}
+
+
+def _impeller_spacing_warnings(geometry, h_liq: float) -> list[str]:
+    """Warn about submerged impellers closer than 1.5 diameters (centre to centre): they
+    interact, so the sum of their individual powers over-states the power draw (Hudcova,
+    Machon & Nienow 1989; Armenante & Chang 1998)."""
+    first = next((z for slot, _d, z in getattr(geometry, "impellers", ()) if slot == 0), None)
+    placed = [] if first is None else [(first, geometry.D_imp, 1)]
+    placed += [(z, d, i + 2) for i, (_np, d, z) in enumerate(getattr(geometry, "more_impellers", ()))
+               if z < h_liq]
+    placed.sort()
+    out = []
+    for (z_a, d_a, n_a), (z_b, d_b, n_b) in zip(placed, placed[1:]):
+        spacing = (z_b - z_a) / max(d_a, d_b) if max(d_a, d_b) > 0 else 0.0
+        if spacing < 1.5:
+            out.append(f"impellers {n_a} and {n_b} are {spacing:.1f} impeller diameters apart: they "
+                       "interact, so the summed power is an upper bound (close pairs draw roughly "
+                       "50–95 % of the sum)")
+    return out
 
 
 def _solids_checks(hydro: dict, d_ratio: float, solids: dict, checks: list[str],

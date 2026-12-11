@@ -29,6 +29,11 @@ def sf(val, default: float = 0.0) -> float:
         return default
 
 
+def _text(val) -> str:
+    """Cell text; blank for a missing (None / NaN) cell."""
+    return "" if val is None or val != val else str(val).strip()
+
+
 def range_midpoint(row: pd.Series, min_key: str, max_key: str, fallback: float) -> float:
     """Midpoint of a min/max range, else whichever positive bound exists, else fallback."""
     lo = sf(row.get(min_key), 0.0)
@@ -49,7 +54,12 @@ def _lookup(path: Path, key: str, name) -> pd.Series:
 
 
 def reactor_row(name: str) -> pd.Series:
-    return _lookup(REACTORS_CSV, "reactor_name", name)
+    """The vessel's record; a blank max volume falls back to the working volume ``V_L``."""
+    row = _lookup(REACTORS_CSV, "reactor_name", name)
+    if not row.empty and sf(row.get("V_L_max")) <= 0 and sf(row.get("V_L")) > 0:
+        row = row.copy()
+        row["V_L_max"] = sf(row.get("V_L"))
+    return row
 
 
 def reaction_row(name: str) -> pd.Series:
@@ -154,6 +164,39 @@ def impeller_positions(row: pd.Series) -> tuple[tuple[int, float, float], ...]:
     return tuple(out)
 
 
+def is_lined(row: pd.Series) -> bool:
+    """A vessel is lined when its ``lining`` flag says yes, or (flag blank) a lining material
+    is recorded."""
+    flag = _text(row.get("lining")).lower()
+    if flag in ("yes", "y", "true", "1"):
+        return True
+    if flag in ("no", "n", "false", "0", "none"):
+        return False
+    return _text(row.get("lining_material")).lower() not in ("", "none", "no")
+
+
+def extra_impellers(row: pd.Series, Np_default: float = 1.27) -> tuple[tuple[float, float, float], ...]:
+    """(Np, D_imp, z) of impellers 2 and 3, for the total power draw. z is the blade centre
+    above the vessel bottom; without a recorded clearance the impellers are taken as evenly
+    spaced over the vessel height (as in the cross-section drawing). A blank power number
+    takes impeller 1's when the type is the same or blank, else ``Np_default``."""
+    count = max(1, min(3, int(sf(row.get("impeller_count"), 1.0) or 1)))
+    height = sf(row.get("H_max_m")) or bottom_dish_height(row) + sf(row.get("L_tan_tan_m"))
+    np_1, type_1 = sf(row.get("Np")), _text(row.get("impeller_type")).lower()
+    out = []
+    for slot, (d_col, c_col, h_col) in enumerate(_IMPELLER_COLUMNS[:count]):
+        d = sf(row.get(d_col))
+        if slot == 0 or d <= 0:
+            continue
+        clearance = sf(row.get(c_col)) or height * (slot + 1) / (count + 1)
+        power_number = sf(row.get(f"Np{slot + 1}"))
+        if power_number <= 0:
+            same = _text(row.get(f"impeller_type{slot + 1}")).lower() in ("", type_1)
+            power_number = np_1 if same and np_1 > 0 else Np_default
+        out.append((power_number, d, clearance + max(sf(row.get(h_col)), 0.0) / 2.0))
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class VesselGeometry:
     D_tank: float
@@ -166,10 +209,16 @@ class VesselGeometry:
     shell_material: str = ""
     lining_material: str = ""
     wall_thickness_mm: float = 0.0
+    lined: bool = False              # a lined vessel needs its lining material and thickness for U
+    lining_thickness_mm: float = 0.0
     # (slot, D_imp, z) per impeller with a recorded clearance; z is the blade centre (the
     # underside when the blade height is unknown) above the vessel bottom, the same datum
     # as liquid_height(). Slot 0 is impeller 1, whose diameter is D_imp.
     impellers: tuple[tuple[int, float, float], ...] = ()
+    knuckle_radius: float = 0.0
+    # (Np, D_imp, z) of impellers 2 and 3 (see ``extra_impellers``); with impeller 1 they give
+    # the total power draw of the impellers below the liquid surface.
+    more_impellers: tuple[tuple[float, float, float], ...] = ()
 
     @classmethod
     def from_row(cls, row: pd.Series, *, H_max_fallback: float = 0.0,
@@ -179,12 +228,16 @@ class VesselGeometry:
             D_tank=sf(row.get("D_tank_m")), D_imp=sf(row.get("D_imp_m")),
             H_max=sf(row.get("H_max_m"), sf(row.get("L_tan_tan_m"), H_max_fallback)),
             Np=sf(row.get("Np"), Np_default), Nq=sf(row.get("Nq"), Nq_default),
-            bottom_dish=str(row.get("bottom_dish", "") or ""),
+            bottom_dish=_text(row.get("bottom_dish")),
             bottom_dish_height=bottom_dish_height(row),
-            shell_material=str(row.get("shell_material", "") or ""),
-            lining_material=str(row.get("lining_material", "") or ""),
+            shell_material=_text(row.get("shell_material")),
+            lining_material=_text(row.get("lining_material")),
             wall_thickness_mm=sf(row.get("wall_thickness_mm")),
+            lined=is_lined(row),
+            lining_thickness_mm=sf(row.get("lining_thickness_mm")),
             impellers=impeller_positions(row),
+            knuckle_radius=sf(row.get("knuckle_radius_m")),
+            more_impellers=extra_impellers(row, Np_default),
         )
 
     def impeller_diameter(self, slot: int) -> float:
@@ -198,4 +251,10 @@ class VesselGeometry:
 
     def liquid_height(self, V_L: float) -> float:
         return liquid_height_from_volume(
-            V_L, self.D_tank, self.H_max, self.bottom_dish, self.bottom_dish_height)
+            V_L, self.D_tank, self.H_max, self.bottom_dish, self.bottom_dish_height,
+            self.knuckle_radius)
+
+    def submerged_impellers(self, h_liq: float) -> tuple[tuple[float, float], ...]:
+        """(Np, D_imp) of impellers 2 and 3 whose blade centre is below a liquid surface at
+        ``h_liq`` (m above the vessel bottom): they draw power together with impeller 1."""
+        return tuple((np_i, d) for np_i, d, z in self.more_impellers if z < h_liq)

@@ -8,6 +8,7 @@ import {
   fillStatus,
   groupVessels,
   rpmSliderRange,
+  specGroups,
   splitLabel,
   vesselRatios,
   type Fill,
@@ -40,6 +41,7 @@ describe("vessel helpers (ports of pages/vessel_database.py)", () => {
     expect(fillSliderRange({ V_L_min: 0.03, V_L_max: 0.1 }, 0.18)).toEqual([0.03, 0.1]);
     expect(fillSliderRange({ V_L_min: null, V_L_max: null }, 0.18)).toEqual([0, 0.18]);
     expect(fillSliderRange({ V_L_min: null, V_L_max: null }, 0)).toBeNull();
+    expect(fillSliderRange({ V_L_min: 0.03, V_L_max: null, V_L: 0.08 }, 0.18)).toEqual([0.03, 0.08]);
   });
 
   it("defaultFill: mid working volume, else 70 % of brim-full", () => {
@@ -68,8 +70,7 @@ describe("vesselRatios", () => {
   it("picks defaults by column so a relabelled column stays visible", () => {
     const labels = new Map([["D_imp_m", "Impeller Diameter [m]"], ["D_tank_m", "Tank Diameter [m]"]]);
     const props = defaultProps(labels);
-    expect(props).toContain("Impeller Diameter");
-    expect(props.slice(10, 13)).toEqual(["Impeller Diameter", "D/T", "H/T"]);
+    expect(props).toEqual(expect.arrayContaining(["Impeller Diameter", "D/T", "H/T"]));
     expect(defaultProps(new Map([["D_imp_m", "Impeller 1 Diameter [m]"]]))).toContain("Impeller 1 Diameter");
   });
 
@@ -119,5 +120,34 @@ describe("Database Explorer cards", () => {
       "Manufacturing",
     ]);
     expect(cardFacts({ V_L_max: null, impeller_count: "", scale: null }).map((f) => f.value)).toEqual(["–", "–", "–"]);
+  });
+});
+
+describe("specGroups (Vessel Explorer spec sheet)", () => {
+  const labels = new Map([
+    ["D_tank_m", "Tank Diameter [m]"],
+    ["D_imp_m", "Impeller 1 Diameter [m]"],
+    ["N_rpm_max", "Max Stir Speed [rpm]"],
+    ["owner", "Owner"],
+  ]);
+  const row = { N_rpm_max: 125, owner: "Cambrex", D_imp_m: 0.6, custom_col: "x", D_tank_m: 1.2, tag: "", Np: null };
+  const shape = (props: string[]) =>
+    specGroups(row, labels, props).map((g) => [g.group, g.items.map((i) => `${i.prop}=${i.value}${i.unit && " " + i.unit}`)]);
+
+  it("orders non-blank properties by group, with derived ratios and unknown columns under Other", () => {
+    expect(shape([])).toEqual([
+      ["Identity", ["Owner=Cambrex"]],
+      ["Geometry", ["Tank Diameter=1.2 m"]],
+      ["Operating range", ["Max Stir Speed=125 rpm"]],
+      ["Impellers", ["Impeller 1 Diameter=0.6 m", "D/T=0.5"]],
+      ["Other", ["custom_col=x"]],
+    ]);
+  });
+
+  it("keeps only the picked properties and drops groups left empty", () => {
+    expect(shape(["D/T", "Owner", "Power Number"])).toEqual([
+      ["Identity", ["Owner=Cambrex"]],
+      ["Impellers", ["D/T=0.5"]],
+    ]);
   });
 });

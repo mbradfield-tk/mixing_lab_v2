@@ -377,7 +377,7 @@ Make each move with `git mv` plus import updates, and require the golden tests t
     - **Database Explorer:** every vessel as a card (name, small 3D view, max volume, impeller count, scale), grouped by "Owner - Location". Clicking a card selects the vessel in the Vessel Explorer. Media for all cards comes from one `GET /media/vessels` call, and each model loads when its card scrolls into view.
     - **Vessel Explorer:** the selected vessel is kept in the URL (`?vessel=`).
       - The 3D model loads `<model-viewer>` from `/vassets` on demand; otherwise the vessel image or a placeholder is shown.
-      - Property table with a "Properties to show" multi-select.
+      - Grouped spec sheet (label-over-value cells, several per row) with a "Properties to show" multi-select next to the vessel selector.
       - 2D schematic PNG with a debounced fill volume, clamped to the brim-full volume. The default fill, status line and caption are ports of the Taipy helpers and are unit-tested.
     - **Import:** `POST /vessels/import/preview` → a review dialog (Approve / Skip / Accept all remaining / Cancel) → `POST /vessels/import/apply` with the accepted change IDs. The server recomputes the changes from the same file, so nothing is held between requests.
   - **Recorded Results (row 4)** at `/app/recorded-results`:

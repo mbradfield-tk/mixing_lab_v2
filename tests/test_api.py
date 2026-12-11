@@ -23,16 +23,23 @@ from core import services as sv  # noqa: E402
 from reports import charts  # noqa: E402
 
 import test_contracts as contracts  # noqa: E402
-from golden_helpers import PARITY  # noqa: E402
+from golden_helpers import PARITY, REQUESTS  # noqa: E402
 
 V1 = "/api/v1"
 REACTOR = "TMA EasyMax-102"
+WALL = {"wall_thickness_mm": 5.0}  # the glass test vessel has no recorded wall thickness
 
 
 @pytest.fixture(autouse=True)
 def _no_usage_log(monkeypatch):
     monkeypatch.setattr(api_main, "log_access", lambda **_kw: None)
     api_cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def fresh_results():
+    """Recorded results live in memory per session: start every test without any."""
+    repos.results._sessions.clear()
 
 
 @pytest.fixture
@@ -79,8 +86,8 @@ def test_point_over_http_equals_service(client, full):
 
 
 @pytest.mark.parametrize("path, req, service", [
-    ("/heat-transfer/heat-cool", s.HeatCoolRequest(reactor=REACTOR, T_jacket_C=-10, T_target_C=5),
-     sv.heat_cool),
+    ("/heat-transfer/heat-cool",
+     s.HeatCoolRequest(reactor=REACTOR, T_jacket_C=-10, T_target_C=5, wall_thickness_mm=5), sv.heat_cool),
     ("/bourne/plan", s.BournePlanRequest(reactor=REACTOR), sv.bourne_plan),
     ("/fluids/blend", s.BlendRequest(components=[s.BlendComponent(name="Water", amount=1),
                                                  s.BlendComponent(name="Toluene", amount=1)]),
@@ -103,14 +110,14 @@ def test_every_chart_kind_returns_plotly_json(client):
                                 "envelope_parameters": ["P_V_W_L"]},
         "assessment-filling": {"point": _json(contracts._va_request()), "dosing_time_h": 1,
                                "dosing_amount_L": 0.02, "feed_fluid": "Water", "n_steps": 5},
-        "assessment-temperature": {"point": {**_json(contracts._va_request()),
+        "assessment-temperature": {"point": {**_json(contracts._va_request(True)),
                                              "heat": {"T_process_C": 25, "T_coolant_C": 15}}},
         "comparison-envelope": {"comparison": {"reactors": [REACTOR, "Cambrex R-101"]},
                                 "parameters": ["P_V_W_L"]},
-        "heat-cool": {"reactor": REACTOR, "T_jacket_C": -10, "T_target_C": 5},
-        "reaction-profile": {"reactor": REACTOR, "T_jacket_C": 10,
+        "heat-cool": {"reactor": REACTOR, "T_jacket_C": -10, "T_target_C": 5, "wall_thickness_mm": 5},
+        "reaction-profile": {"reactor": REACTOR, "T_jacket_C": 10, "wall_thickness_mm": 5,
                              "reaction": {"order": "2", "k": 0.5, "C0_mol_L": 1}},
-        "ua-surface": {"reactor": REACTOR, "T_jacket_C": -10, "n_points": 5},
+        "ua-surface": {"reactor": REACTOR, "T_jacket_C": -10, "n_points": 5, "wall_thickness_mm": 5},
         "bourne-speed-plan": {"reactor": REACTOR},
         "solvent-properties": {"name": "Water", "T_C": 40},
         "blend-phases": {"components": [{"name": "Water", "amount": 1},
@@ -124,10 +131,29 @@ def test_every_chart_kind_returns_plotly_json(client):
         assert figs and all("data" in f and "layout" in f for f in figs.values()), kind
 
 
+def test_page_wall_data_is_never_completed_from_the_vessel_record(client):
+    """With ``wall_from_record`` off the request is the whole wall: a blank entry is missing."""
+    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05,
+          "reaction": {"order": "2", "k": 0.5, "C0_mol_L": 0.5, "dH_kJ_mol": -80},
+          "heat": {"T_process_C": 25, "T_coolant_C": 10}}
+    whole = {"wall_material": "glass", "wall_thickness_mm": 5.0, "lined": False}
+
+    def point(geometry):
+        return client.post(f"{V1}/assessment/point", json={**pt, "geometry": geometry}).json()
+
+    # Default: the vessel record supplies its wall material.
+    assert point(WALL)["U_W_m2K"] > 0
+    assert point({**WALL, "wall_from_record": False})["jacket_data_missing"] == "wall material"
+    assert point({**whole, "wall_from_record": False})["U_W_m2K"] == pytest.approx(
+        point({**whole, "wall_material": "glass"})["U_W_m2K"])
+    lined = point({**whole, "lined": True, "lining_material": "glass", "wall_from_record": False})
+    assert lined["jacket_data_missing"] == "lining thickness" and lined["U_W_m2K"] is None
+
+
 def test_coolant_htf_sets_the_jacket_side_coefficient(client):
     from core.heat_transfer import jacket_side_htc, load_csvs
     from core.records import DATA_DIR
-    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05,
+    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "geometry": WALL,
           "reaction": {"order": "2", "k": 0.5, "C0_mol_L": 0.5, "dH_kJ_mol": -80},
           "heat": {"T_process_C": 25, "T_coolant_C": 10}}
     typical = client.post(f"{V1}/assessment/point", json=pt).json()
@@ -154,7 +180,7 @@ def test_coolant_htf_sets_the_jacket_side_coefficient(client):
 
 
 def test_feed_sensible_heat_enters_the_heat_balance(client):
-    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05,
+    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "geometry": WALL,
           "reaction": {"order": "2", "k": 0.5, "C0_mol_L": 0.5, "dH_kJ_mol": -80},
           "heat": {"T_process_C": 25, "T_coolant_C": 10},
           "feed": {"location": "bulk", "d_pipe_mm": 3}}
@@ -185,7 +211,7 @@ def test_feed_sensible_heat_enters_the_heat_balance(client):
 def test_batch_and_dosed_temperature_profiles_close_the_heat_balance(client):
     from core.records import thermal_props
     rx = {"order": "2", "k": 0.05, "C0_mol_L": 1.0, "dH_kJ_mol": -100}
-    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "reaction": rx,
+    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "geometry": WALL, "reaction": rx,
           "heat": {"T_process_C": 25, "T_coolant_C": 15}}
     cp = thermal_props("Water", 25)["cp"]
     batch = client.post(f"{V1}/assessment/temperature", json={"point": pt}).json()
@@ -211,7 +237,7 @@ def test_batch_and_dosed_temperature_profiles_close_the_heat_balance(client):
 
 
 def test_no_reaction_is_a_hydrodynamic_assessment(client):
-    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "reaction": None,
+    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "geometry": WALL, "reaction": None,
           "gas": {"present": True}, "heat": {"T_process_C": 25, "T_coolant_C": 15}}
     point = client.post(f"{V1}/assessment/point", json=pt).json()
     assert point["Da_macro"] is None and point["Re"] > 0 and point["Q_gen_W"] is None
@@ -231,7 +257,7 @@ def test_no_reaction_is_a_hydrodynamic_assessment(client):
 
 
 def test_filling_profile_matches_point_evaluations_with_blended_fluid(client):
-    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "fluid": {"name": "Water"},
+    pt = {"reactor": REACTOR, "N_rpm": 400, "V_L": 0.05, "geometry": WALL, "fluid": {"name": "Water"},
           "reaction": {"order": "2", "k": 0.5, "C0_mol_L": 0.5, "dH_kJ_mol": -80},
           "gas": {"present": True}, "feed": {"location": "bulk", "d_pipe_mm": 3},
           "heat": {"T_process_C": 25, "T_coolant_C": 10}}
@@ -275,7 +301,7 @@ def test_assessment_envelope_chart_matches_report_figure(client):
 def test_report_endpoint_returns_a_pdf(client, monkeypatch):
     monkeypatch.setenv("MIXING_LAB_CHART_RENDERER", "matplotlib")
     res = client.post(f"{V1}/reports/heat-cool",
-                      json={"reactor": REACTOR, "T_jacket_C": -10, "T_target_C": 5})
+                      json={"reactor": REACTOR, "T_jacket_C": -10, "T_target_C": 5, "wall_thickness_mm": 5})
     assert res.status_code == 200
     assert res.headers["content-type"] == "application/pdf"
     assert res.content.startswith(b"%PDF") and "attachment" in res.headers["content-disposition"]
@@ -508,6 +534,20 @@ def test_bourne_page_endpoints_match_the_taipy_page(client):
     assert d["V_L"] == pytest.approx(st.default_v_l) and d["centre_rpm"] == pytest.approx(st.default_rpm_center)
     assert d["reactor_limits"] == jsonable(st.bp_reactor_summary_df)
     assert d["V_L_range"][0] < d["V_L"] < d["V_L_range"][1]
+    assert d["D_imp_m"] > 0 and d["D_tank_m"] > 0
+
+
+def test_bourne_needs_the_impeller_diameter_when_the_vessel_has_none(client, monkeypatch):
+    from core import services
+
+    name = "TMA EasyMax-102"
+    row = services._reactor(name).copy()
+    row["D_imp_m"] = float("nan")
+    monkeypatch.setattr(services, "_reactor", lambda _name: row)
+    assert client.get(f"{V1}/bourne/defaults/{name}").json()["D_imp_m"] is None
+    body = {"reactor": name, "V_L": 0.06}
+    assert "impeller diameter" in client.post(f"{V1}/bourne/plan/tables", json=body).json()["detail"]
+    assert client.post(f"{V1}/bourne/plan/tables", json={**body, "D_imp_m": 0.05}).status_code == 200
 
 
 def test_sensitivity_page_endpoints_match_the_taipy_page(client):
@@ -726,3 +766,87 @@ def test_cors_is_off_unless_configured(monkeypatch):
     cors = TestClient(api_main.create_app())
     res = cors.get(f"{V1}/health", headers={"Origin": "http://localhost:5173"})
     assert res.headers["access-control-allow-origin"] == "http://localhost:5173"
+
+
+# --- database write hardening -------------------------------------------------
+def test_table_search_treats_the_query_as_plain_text(client, temp_tables):
+    for q in ("(", "*", "[", "pbt (4"):
+        assert client.get(f"{V1}/vessels", params={"q": q}).status_code == 200
+    bogus = client.get(f"{V1}/vessels", params={"q": "5", "field": "bogus", "op": ">"})
+    assert bogus.status_code == 422 and "bogus" in bogus.json()["detail"]
+
+
+def test_vessel_edits_are_validated(client, temp_tables, token):
+    name, other = "TMA EasyMax-102", "TMA 15 L Buchi"
+    for changes in ({"D_tank_m": -5}, {"D_tank_m": "abc"}, {"reactor_name": other},
+                    {"reactor_name": ""}, {"reactor_id": ""}, {"impeller_count": "inf"}):
+        res = client.patch(f"{V1}/vessels/{name}", json=changes, headers=token)
+        assert res.status_code == 422, changes
+    assert client.patch(f"{V1}/vessels/{name}", json={"location": "Lab 2", "notes": "inf"},
+                        headers=token).json()["location"] == "Lab 2"
+    for data in ({"reactor_name": "New", "typo_column": 1}, {"reactor_name": "New", "owner": {"a": 1}},
+                 {"reactor_name": "New", "reactor_id": "RX-001"}):
+        assert client.post(f"{V1}/vessels", json=data, headers=token).status_code == 422, data
+
+
+def test_concurrent_edits_all_persist(client, temp_tables, token):
+    from concurrent.futures import ThreadPoolExecutor
+
+    names = client.get(f"{V1}/vessels/names").json()[:12]
+    with ThreadPoolExecutor(len(names)) as pool:
+        codes = list(pool.map(lambda n: client.patch(
+            f"{V1}/vessels/{n}", json={"location": "CONCURRENT"}, headers=token).status_code, names))
+    assert set(codes) == {200}
+    saved = {r["reactor_name"]: r["location"] for r in client.get(f"{V1}/vessels").json()["records"]}
+    assert all(saved[n] == "CONCURRENT" for n in names)
+
+
+def test_table_import_rejects_other_files_and_keeps_a_backup(client, temp_tables, token):
+    before = client.get(f"{V1}/reactions/names").json()
+    for raw in (b"a,b\n1,2\n", b"reaction_name,k_value\n", b"reaction_name\nA\nA\n"):
+        res = client.put(f"{V1}/reactions/import", files={"file": ("x.csv", raw)}, headers=token)
+        assert res.status_code == 422, raw
+    assert client.get(f"{V1}/reactions/names").json() == before
+    good = client.get(f"{V1}/reactions/export").content
+    assert client.put(f"{V1}/reactions/import", files={"file": ("x.csv", good)},
+                      headers=token).json() == {"count": len(before)}
+    assert client.get(f"{V1}/reactions/export").content == good  # export -> import is lossless
+    assert list((repos.reactions.path.parent / "bkp").glob("reactions_*.csv"))
+
+
+def test_text_that_looks_like_a_missing_value_is_kept(client, temp_tables, token):
+    res = client.post(f"{V1}/reactions", json={"reaction_name": "NA", "k_value": 1, "order": "n/a"},
+                      headers=token)
+    assert res.status_code == 201
+    assert client.get(f"{V1}/reactions/NA").json()["order"] == "n/a"
+
+
+def test_results_are_kept_per_session_in_memory_and_exported_formula_safe(client):
+    mine, other = {"X-Session-Id": "tab-1"}, {"X-Session-Id": "tab-2"}
+    assert client.post(f"{V1}/results", json=[{"reactor": '=HYPERLINK("http://x","y")'}],
+                       headers=mine).json() == {"count": 1}
+    assert client.get(f"{V1}/results", headers=other).json()["count"] == 0
+    assert "'=HYPERLINK" in client.get(f"{V1}/results/export", headers=mine).content.decode("utf-8-sig")
+    assert client.delete(f"{V1}/results", headers=mine).status_code == 204
+    assert client.get(f"{V1}/results", headers=mine).json()["count"] == 0
+    assert not hasattr(repos.results, "path")  # nothing is written to disk
+
+
+def test_windows_excel_csv_uploads_are_decoded():
+    from core import tables
+
+    for enc in ("cp1252", "mac_roman", "utf-8-sig"):
+        df = tables.read_upload_csv("name,note\nA,35°C é µm\n".encode(enc))
+        assert df.loc[0, "note"] == "35°C é µm", enc
+
+
+def test_comparison_report_includes_the_scale_up_match():
+    from reports import service
+
+    par = PARITY["comparison"]
+    req = s.ComparisonRequest.model_validate({**REQUESTS["vc_report"], "scale_up": {
+        "basis_reactor": par["vc_basis"], "parameter": "P_V_W_L", "basis_N_rpm": par["vc_basis_rpm"],
+        "basis_V_L": par["vc_basis_vol"]}})
+    snap = service.comparison_snapshot(req)
+    assert snap["scale_param"] == "P/V (W/L)"
+    assert [r["Role"] for r in snap["scaling_results"]] == ["Basis", "Target", "Target", "Target"]

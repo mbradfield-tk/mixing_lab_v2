@@ -10,22 +10,12 @@ import numpy as np
 import pandas as pd
 
 from core.vortex import vortex_state
+from utils.calculations.geometry import (
+    Head, default_dish_depth as _dish_depth, dish_kind, dish_shape as _dish_shape,
+)
 from utils.calculations.heat_transfer import estimate_jacket_area
 
 IMP_SOLIDITY = 0.20  # fraction of the swept impeller disc that is solid metal
-
-
-def _parse_cone_angle_deg(dish_type: str, default: float = 45.0) -> float:
-    """Cone wall angle from the horizontal (deg), parsed from a dish label."""
-    s = str(dish_type).lower()
-    m = re.search(r"(\d+(?:\.\d+)?)\s*(?:°|deg)", s)
-    if m is None:
-        m = re.search(r"(\d+(?:\.\d+)?)", s)
-    if m is not None:
-        ang = float(m.group(1))
-        if 5.0 <= ang <= 85.0:
-            return ang
-    return default
 
 
 def _f(row: pd.Series, col: str, default: float = 0.0) -> float:
@@ -39,122 +29,6 @@ def _f(row: pd.Series, col: str, default: float = 0.0) -> float:
 def _s(row: pd.Series, col: str, default: str = "") -> str:
     v = row.get(col)
     return str(v).strip() if pd.notna(v) else default
-
-
-# ---------------------------------------------------------------------------
-# Dish geometry heuristics (depth as a fraction of the tank radius R = D/2)
-# ---------------------------------------------------------------------------
-def _dish_depth(dish_type: str, radius: float) -> float:
-    dt = dish_type.lower().strip()
-    if not dt or "flat" in dt or "none" in dt:
-        return 0.0
-    if "cone" in dt or "conical" in dt:
-        return radius * float(np.tan(np.radians(_parse_cone_angle_deg(dt))))
-    if "hemi" in dt or "round" in dt:
-        return radius
-    if "korbbogen" in dt or "28013" in dt:
-        return radius * 0.51
-    if ("klopper" in dt or "kloepper" in dt or "klöpper" in dt
-            or "28011" in dt or ("din" in dt and "tori" in dt)):
-        return radius * 0.39
-    if ("tori" in dt or "asme" in dt or "f&d" in dt
-            or "f & d" in dt or "flanged" in dt):
-        return radius * 0.34
-    if "ellip" in dt or "2:1" in dt:
-        return radius * 0.50
-    if "dish" in dt:
-        return radius * 0.20
-    return radius * 0.20  # unknown but non-flat -> shallow dish
-
-
-def _dish_shape(dish_type: str) -> str:
-    """Classify the dish profile: 'flat', 'cone' or 'curved'."""
-    dt = dish_type.lower().strip()
-    if not dt or "flat" in dt or "none" in dt:
-        return "flat"
-    if "cone" in dt or "conical" in dt:
-        return "cone"
-    return "curved"
-
-
-def dish_kind(dish_type: str) -> str:
-    """Detailed head profile: flat | cone | ellipsoidal | hemispherical | torispherical |
-    klopper | korbbogen (unknown curved heads are drawn as ellipsoidal)."""
-    dt = dish_type.lower().strip()
-    shape = _dish_shape(dt)
-    if shape != "curved":
-        return shape
-    if "hemi" in dt or "round" in dt:
-        return "hemispherical"
-    if "korbbogen" in dt or "28013" in dt:
-        return "korbbogen"
-    if ("klopper" in dt or "kloepper" in dt or "klöpper" in dt
-            or "28011" in dt or ("din" in dt and "tori" in dt)):
-        return "klopper"
-    if "tori" in dt or "asme" in dt or "f&d" in dt or "f & d" in dt or "flanged" in dt:
-        return "torispherical"
-    return "ellipsoidal"
-
-
-# Crown radius / knuckle radius as fractions of the tank diameter D.
-# ASME F&D (Rc = D, rk = 0.06 D); DIN 28011 Klöpper (Rc = D, rk = 0.1 D);
-# DIN 28013 Korbbogen (Rc = 0.8 D, rk = 0.154 D).
-_TORI = {"torispherical": (1.0, 0.06), "klopper": (1.0, 0.10), "korbbogen": (0.8, 0.154)}
-
-
-class Head:
-    """Profile of a vessel head of ``depth`` (m) below/above its tangent line.
-
-    Torispherical heads use the standard crown/knuckle construction, scaled
-    vertically so the head depth matches the recorded (or estimated) depth.
-    """
-
-    def __init__(self, kind: str, R: float, depth: float, knuckle: float = 0.0):
-        self.kind, self.R, self.depth = (kind if depth > 0 else "flat"), R, max(depth, 0.0)
-        if self.kind in _TORI:
-            D = 2.0 * R
-            crown, kn = _TORI[self.kind]
-            rc = crown * D
-            rk = knuckle if 0.0 < knuckle < R else kn * D
-            centre_gap = np.sqrt(max((rc - rk) ** 2 - (R - rk) ** 2, 0.0))
-            self.rc, self.rk = rc, rk
-            self.h_nat = rc - centre_gap           # natural (unscaled) head depth
-            self.d_c = self.h_nat - rc             # crown centre (depth axis, < 0)
-            self.d_t = rk * centre_gap / (rc - rk)  # knuckle/crown junction depth
-            self.r_t = (R - rk) * rc / (rc - rk)   # ... and its radius
-            self.scale = self.h_nat / self.depth
-
-    def radius(self, d: float) -> float:
-        """Interior radius at distance ``d`` (m) from the tangent line into the head."""
-        R, depth = self.R, self.depth
-        if self.kind == "flat" or d <= 0.0:
-            return R
-        if d >= depth:
-            return 0.0
-        if self.kind == "cone":
-            return R * (1.0 - d / depth)
-        if self.kind in _TORI:
-            dn = d * self.scale
-            if dn <= self.d_t:
-                return (R - self.rk) + float(np.sqrt(max(self.rk ** 2 - dn ** 2, 0.0)))
-            return float(np.sqrt(max(self.rc ** 2 - (dn - self.d_c) ** 2, 0.0)))
-        return R * float(np.sqrt(max(0.0, 1.0 - (d / depth) ** 2)))
-
-    def drop(self, r: float) -> float:
-        """Distance (m) of the head from its tangent line at radius ``r``."""
-        R, depth = self.R, self.depth
-        if self.kind == "flat":
-            return 0.0
-        x = min(max(r, 0.0), R)
-        if self.kind == "cone":
-            return depth * (1.0 - x / R)
-        if self.kind in _TORI:
-            if x <= self.r_t:
-                dn = self.d_c + float(np.sqrt(max(self.rc ** 2 - x * x, 0.0)))
-            else:
-                dn = float(np.sqrt(max(self.rk ** 2 - (x - (R - self.rk)) ** 2, 0.0)))
-            return dn / self.scale
-        return depth * float(np.sqrt(max(0.0, 1.0 - (x / R) ** 2)))
 
 
 def _bottom_dish_depth(row: pd.Series, dish_type: str, radius: float) -> float:

@@ -717,9 +717,19 @@ Code docstrings were corrected: the blend-time form, the ε_max / mesomixing / E
 
 **16u. Vessel Database: Database Explorer cards.**
 
-- **Database Explorer:** a new block below *Database* shows every vessel as a card, grouped under an "Owner - Location" heading (`owner`, `location`; A–Z). When one of the two is blank the heading is the other; vessels with neither go under "Unspecified", last. Each group is collapsible, open by default, and shows its vessel count. A card has the vessel name, a small 3D view (or the vessel image, or a "No image or 3D model" placeholder) and three facts: max volume (`V_L_max`), impeller count and scale ("–" when blank).
+- **Database Explorer:** a new block below *Database* shows every vessel as a card, grouped under an "Owner - Location" heading (`owner`, `location`; A–Z). When one of the two is blank the heading is the other; vessels with neither go under "Unspecified", last. Each group is collapsible, collapsed by default, and shows its vessel count. A card has the vessel name, a small 3D view (or the vessel image, or a "No image or 3D model" placeholder) and three facts: max volume (`V_L_max`), impeller count and scale ("–" when blank).
 - **Click to explore:** clicking a card (or pressing Enter on its name) selects that vessel in the Vessel Explorer (`?vessel=`) and scrolls to it; the selected card is outlined. A drag that rotates the 3D model does not count as a click. The selected vessel is now resolved once in `VesselDatabase` and passed to both blocks.
 - **Card viewer:** `VesselViewer` has a `compact` mode for grids. The model is fetched only when its card scrolls into view (`loading="lazy"`), does not auto-rotate, and has zoom disabled so the mouse wheel scrolls the page; drag still rotates it.
 - **API (additive):** `GET /api/v1/media/vessels` returns `{vessel name: media}` for every vessel that has a model or image, so the grid needs one request instead of one per vessel. Vessels without media are omitted. `core.records.reactor_ids` supplies the name → reactor ID map.
 - **Rename:** the "Explore Vessel" block is now titled **Vessel Explorer**.
 - **Tests:** `groupVessels` / `cardFacts` in `VesselDatabase.test.ts`; the media index in `tests/test_api.py`.
+
+**16v. Vessel Explorer: grouped spec sheet.**
+
+- **Format:** the scrolling two-column property list is replaced by a spec sheet of compact label-over-value cells, several per row (`auto-fill`, 124 px minimum), split into groups: Identity, Geometry, Operating range, Impellers, Impeller 2, Impeller 3, Construction, Utilities, Instruments, and Other for any column not assigned to a group. The group name sits in a narrow column beside its cells and wraps above them on a narrow panel. Values longer than 40 characters take a full row. The panel no longer has a fixed height or its own scrollbar.
+- **Model:** `specGroups(row, labels, props)` in `VesselDatabase.tsx` builds the groups from `SPEC_GROUPS` (column order within each group); blank values and empty groups are skipped, and D/T and H/T keep their "calc" badge.
+- **Toolbar:** "Properties to show" moved out of the panel header to sit beside "Select vessel".
+- **Default properties (22, was 16):** added Location, Bottom Dish, Baffles, Impeller Type, Power Number, Impeller 1 Clearance and Lining; Reactor Name was dropped because it is the panel heading. All are visible at once without scrolling.
+- **Layout:** the viewer / spec sheet split is now 2 : 3 (was 5 : 6).
+- **Label change:** `N_rpm_max` is labelled "Max Stir Speed [rpm]" (was "Max Speed"). Labels are shared, so the Database table header and the property picker change too; the CSV is unchanged.
+- **Tests:** `specGroups` in `VesselDatabase.test.ts`.

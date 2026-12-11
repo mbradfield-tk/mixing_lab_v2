@@ -33,8 +33,7 @@ export function Home() {
           vessels, plan scale-up, and export the results as PDF reports.
         </p>
         <p>
-          Use the menu on the left to navigate between sections. Pages marked ↗ still open in the
-          original app while they are being migrated.
+          Use the menu on the left to navigate between sections.
         </p>
       </Card>
 
@@ -91,7 +90,7 @@ export function Home() {
               estimation.
             </Entry>
             <Entry pageKey="Recorded_Results">
-              view, filter and bulk-export the case results saved from the analysis pages.
+              view, filter and export the case results saved from the analysis pages during this browser session.
             </Entry>
             <Entry pageKey="Unit_Converter">
               engineering unit conversions (pressure, viscosity, energy, agitation, and more).

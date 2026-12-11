@@ -72,7 +72,11 @@ def _install_error_handlers(app: FastAPI) -> None:
         return _error(status.HTTP_404_NOT_FOUND, str(exc).strip("'\""))
 
     @app.exception_handler(PermissionError)
-    async def _forbidden(_request: Request, exc: PermissionError):
+    async def _forbidden(request: Request, exc: PermissionError):
+        if exc.errno is not None:  # a file-system error, not the write policy: don't leak the path
+            log.error("File permission error on %s %s: %s", request.method, request.url.path, exc)
+            return _error(status.HTTP_500_INTERNAL_SERVER_ERROR,
+                          "The server could not write to its data folder.")
         return _error(status.HTTP_403_FORBIDDEN, str(exc))
 
     @app.exception_handler(ValueError)
@@ -108,8 +112,10 @@ def _install_middleware(app: FastAPI) -> None:
                                                          else None)
             page = (f"api:{request.method} {path[len(API_PREFIX):]}" if path.startswith(API_PREFIX)
                     else f"app:{path[len(WEB_PREFIX):] or '/'}")
-            log_access(client_ip=ip, forwarded_for=xff,
-                       user_agent=request.headers.get("User-Agent"), page=page)
+            if ip != "testclient":  # automated tests must not count as usage
+                log_access(client_ip=(ip or "")[:64] or None, forwarded_for=(xff or "")[:256] or None,
+                           user_agent=(request.headers.get("User-Agent") or "")[:256] or None,
+                           page=page[:256])
         return response
 
 

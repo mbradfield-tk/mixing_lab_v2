@@ -194,3 +194,33 @@ def test_sweep_surface_and_solve_target():
     res = solve_target(lambda x: x * 2.0, 10.0, 0.0, 20.0, window=(0.0, 4.0))
     assert res["roots"] == pytest.approx([5.0]) and res["first_in_window"] is None
     assert res["span"] == pytest.approx((0.0, 40.0))
+
+
+def test_reactor_row_uses_working_volume_when_max_volume_is_blank(tmp_path, monkeypatch):
+    from core import records
+    path = tmp_path / "reactors.csv"
+    pd.DataFrame({"reactor_name": ["blank", "set"], "V_L_max": [None, 12.0], "V_L": [8.0, 8.0]}).to_csv(path, index=False)
+    monkeypatch.setattr(records, "REACTORS_CSV", path)
+    assert records.reactor_row("blank")["V_L_max"] == 8.0
+    assert records.reactor_row("set")["V_L_max"] == 12.0
+
+
+def test_applicability_flags_blank_or_absent_baffles_and_missing_jacket_data():
+    geo = VesselGeometry(D_tank=0.3, D_imp=0.1, H_max=0.4, Np=1.27, Nq=0.79)
+
+    def warnings_for(row, hydro=None):
+        return " | ".join(rules.applicability_checks(hydro or {"Re": 5e4}, geo, pd.Series(row), 10.0,
+                                                    gas_on=False, solids_on=False)["warnings"])
+
+    assert "baffling is not recorded" in warnings_for({"baffles": float("nan")})
+    assert "unbaffled" in warnings_for({"baffles": "No"})
+    heat = warnings_for({"baffles": 4}, {"Re": 5e4, "Jacket data missing": "wall thickness"})
+    assert "not calculated: the wall thickness of the vessel is not available" in heat
+
+
+def test_applicability_reports_solids_loading_independently_of_the_heat_balance():
+    geo = VesselGeometry(D_tank=0.3, D_imp=0.1, H_max=0.4, Np=1.27, Nq=0.79, wall_thickness_mm=5.0)
+    row = pd.Series({"baffles": 4})
+    for hydro in ({"Re": 5e4}, {"Re": 5e4, "U (W/m²·K)": 300.0}):
+        checks = rules.applicability_checks(hydro, geo, row, 10.0, gas_on=False, solids_on=False)["checks"]
+        assert "no solids loading" in checks

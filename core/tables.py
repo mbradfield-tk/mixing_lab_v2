@@ -8,11 +8,16 @@ from pathlib import Path
 
 import pandas as pd
 
+from core.csv_store import READ_KWARGS
+
 
 def load_csv(path: Path, columns: list[str]) -> pd.DataFrame:
     """Load ``path`` if it exists, else return an empty frame with ``columns``."""
     if path.exists():
-        return pd.read_csv(path).reset_index(drop=True)
+        try:
+            return pd.read_csv(path, **READ_KWARGS).reset_index(drop=True)
+        except pd.errors.EmptyDataError:  # a header-less (emptied) file
+            pass
     return pd.DataFrame(columns=columns)
 
 
@@ -40,26 +45,43 @@ def clean_uploaded_frame(df: pd.DataFrame) -> pd.DataFrame:
     return result
 
 
+# Missing-value rule for uploaded database tables: like the stored tables (so an exported
+# file re-imports unchanged, keeping text such as "n/a"), plus the usual spreadsheet blanks.
+TABLE_UPLOAD_KWARGS = {"keep_default_na": False, "na_values": ["", "nan", "NaN", "#N/A"]}
+
+# Characters expected in engineering tables; used to tell cp1252 from Mac-Roman exports.
+_EXPECTED_SYMBOLS = set("°µμ·²³±×÷–—‘’“”…éèêëàáâäãåçñöóòôõüúùûíìîïßøØÅÄÖÜÉεηρτσλΔΩ€£")
+
+
+def _upload_encoding(raw: bytes) -> str:
+    """Encoding of an uploaded CSV: UTF-8 (with or without BOM), else whichever of Excel's
+    legacy exports (cp1252 on Windows, Mac-Roman on macOS) yields the more plausible symbols.
+    Both decode almost any byte, so the first to "work" would garble the other's files."""
+    try:
+        raw.decode("utf-8-sig")
+        return "utf-8-sig"
+    except UnicodeDecodeError:
+        pass
+    best, best_score = "mac_roman", -1
+    for enc in ("mac_roman", "cp1252"):
+        try:
+            text = raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+        score = sum(ch in _EXPECTED_SYMBOLS for ch in text if ord(ch) > 127)
+        if score > best_score:
+            best, best_score = enc, score
+    return best
+
+
 def read_upload_csv(source: str | Path | bytes, **read_kwargs) -> pd.DataFrame:
     """Read a user-uploaded CSV (path or raw bytes) tolerantly and repair mojibake.
 
-    Tries UTF-8 (with BOM), then the common Excel export encodings (Excel for
-    Mac's plain CSV is Mac-Roman, Windows exports are cp1252) and finally
-    latin-1, which never fails. Parse errors other than decoding propagate.
+    UTF-8 (with BOM) is tried first, then the Excel export encodings (see
+    :func:`_upload_encoding`). Parse errors other than decoding propagate.
     """
-    def _read(enc):
-        src = io.BytesIO(source) if isinstance(source, bytes) else source
-        return pd.read_csv(src, encoding=enc, **read_kwargs)
-
-    df = None
-    for enc in ("utf-8-sig", "mac_roman", "cp1252"):
-        try:
-            df = _read(enc)
-            break
-        except UnicodeDecodeError:
-            continue
-    if df is None:
-        df = _read("latin-1")
+    raw = source if isinstance(source, bytes) else Path(source).read_bytes()
+    df = pd.read_csv(io.BytesIO(raw), encoding=_upload_encoding(raw), **read_kwargs)
     return clean_uploaded_frame(df)
 
 
@@ -80,8 +102,28 @@ def reaction_names(df: pd.DataFrame, class_value: str | None = None) -> list[str
 
 
 def csv_bytes(df: pd.DataFrame) -> bytes:
-    """Return ``df`` encoded as UTF-8 CSV bytes (for file downloads)."""
-    return df.to_csv(index=False).encode("utf-8")
+    """Return ``df`` encoded as UTF-8 CSV bytes (for file downloads). The BOM makes Excel
+    read the file as UTF-8, so headers such as ``Kolmogorov η (µm)`` are not garbled."""
+    return df.to_csv(index=False).encode("utf-8-sig")
+
+
+def formula_safe(df: pd.DataFrame) -> pd.DataFrame:
+    """Copy of ``df`` whose text cells cannot run as spreadsheet formulas: a cell starting
+    with ``= + - @`` (and not a plain number) gets a leading apostrophe."""
+    def _safe(value):
+        if not isinstance(value, str) or not value.startswith(("=", "+", "-", "@")):
+            return value
+        try:
+            float(value)
+            return value
+        except ValueError:
+            return "'" + value
+
+    out = df.copy()
+    for col in out.columns:
+        if out[col].dtype == object:
+            out[col] = out[col].map(_safe)
+    return out
 
 
 def reset(df: pd.DataFrame) -> pd.DataFrame:
@@ -145,7 +187,7 @@ def filter_rows(df: pd.DataFrame, query: str, columns: list[str] | None = None) 
         if present:
             search_df = df[present]
     mask = search_df.apply(
-        lambda r: r.astype(str).str.lower().str.contains(q, na=False).any(), axis=1
+        lambda r: r.astype(str).str.lower().str.contains(q, na=False, regex=False).any(), axis=1
     )
     return reset(df[mask])
 
@@ -186,6 +228,8 @@ def search(df: pd.DataFrame, query: str, columns: list[str] | None = None,
     except ValueError:
         return df, f"Enter a number to compare with {op}."
     field = columns[0]
+    if field not in df.columns:
+        raise ValueError(f"Unknown field '{field}'.")
     result = reset(df[NUMERIC_OPS[op](numeric_series(df[field]), value)])
     return result, f"{len(result)} of {len(df)} {noun} where {field} {op} {query}."
 

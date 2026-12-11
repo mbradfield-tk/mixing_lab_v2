@@ -18,7 +18,6 @@ from core import operating_point as op
 from core import repositories as repos
 from core import schemas as s
 from core import sensitivity_rules as rules
-from core.auth import ANONYMOUS
 from core.messages import Message
 from core.options import (
     BourneStatus, CenterMode, Coalescence, Competing, CorrSource, DhAction, DhBasis, FeedBasis,
@@ -37,7 +36,7 @@ from core.heat_transfer import (
 )
 from utils.calculations.heat_transfer import (
     FOULING_DEFAULT, LINING_CONDUCTIVITY, LINING_THICKNESS_DEFAULT, NUSSELT_CORRELATIONS,
-    WALL_CONDUCTIVITY, jacket_side_htc,
+    WALL_CONDUCTIVITY, JacketDataMissing, jacket_side_htc,
 )
 from utils import bourne_kpi
 from utils.calculations import FR_CRIT_SELF_ASPIRATING, FR_CRIT_VORTEXING, settling_class
@@ -59,13 +58,21 @@ def point_inputs(req: s.PointRequest, *, heat: bool = True
         raise ValueError(f"Correlation source '{req.corr_source}' is not available for "
                          f"'{req.reactor}'.")
     g = req.geometry
-    overrides = {k: v for k, v in (("D_tank", g.D_tank_m), ("D_imp", g.D_imp_m),
-                                   ("Np", g.Np), ("Nq", g.Nq)) if v is not None}
+    overrides = {k: v for k, v in (
+        ("D_tank", g.D_tank_m), ("D_imp", g.D_imp_m), ("Np", g.Np), ("Nq", g.Nq),
+        ("shell_material", g.wall_material), ("wall_thickness_mm", g.wall_thickness_mm),
+        ("lined", g.lined), ("lining_material", g.lining_material),
+        ("lining_thickness_mm", g.lining_thickness_mm)) if v is not None}
+    if not g.wall_from_record:
+        # The request holds the complete wall data: a missing entry stays missing (U is then
+        # not calculated) instead of being read from the vessel record.
+        overrides.update(
+            shell_material=g.wall_material or "", wall_thickness_mm=g.wall_thickness_mm or 0.0,
+            lined=bool(g.lined), lining_material=g.lining_material or "",
+            lining_thickness_mm=g.lining_thickness_mm or 0.0)
     geometry = VesselGeometry.from_row(
         row, H_max_fallback=g.D_tank_m or sf(row.get("D_tank_m"))).with_overrides(**overrides)
-    if geometry.D_tank <= 0 or geometry.D_imp <= 0:
-        raise ValueError(f"Geometry of '{req.reactor}' is incomplete; supply "
-                         "geometry.D_tank_m and geometry.D_imp_m.")
+    require_geometry(req.reactor, geometry.D_tank, geometry.D_imp)
 
     f, rx = req.fluid, req.reaction
     props = fluid_props(f.name, f.T_C, f.P_atm)
@@ -93,6 +100,29 @@ def point_inputs(req: s.PointRequest, *, heat: bool = True
         heat=_heat(req.heat) if heat and req.heat else None,
     )
     return inp, t_rxn, row
+
+
+def require_geometry(reactor: str, d_tank: float, d_imp: float) -> None:
+    """``ValueError`` naming the tank / impeller diameter that is neither recorded for the
+    vessel nor supplied - no default diameter is ever assumed."""
+    missing = [name for name, value in (("tank diameter", d_tank), ("impeller diameter", d_imp))
+               if not value or value <= 0]
+    if missing:
+        raise ValueError(
+            f"The {' and '.join(missing)} of '{reactor}' {'is' if len(missing) == 1 else 'are'} "
+            "not recorded and nothing is assumed in its place. Complete the vessel in the Vessels "
+            "database (or enter the value where this page has an input for it).")
+
+
+def match_material(name, table: dict) -> str:
+    """Key of ``table`` (wall or lining conductivities) matching a material name; '' when the
+    name is blank or unknown."""
+    text = "" if name is None or name != name else str(name).strip().lower()
+    if not text or text in ("none", "no"):
+        return ""
+    if text in table:
+        return text
+    return next((key for key in table if key in text or text in key), "")
 
 
 def _heat(h: s.HeatSpec) -> op.Heat:
@@ -221,10 +251,17 @@ def vessel_defaults(reactor: str) -> s.VesselDefaults:
     n_rpm = range_midpoint(row, "N_rpm_min", "N_rpm_max", 300.0)
     v_l = range_midpoint(row, "V_L_min", "V_L_max", sf(row.get("V_L"), 1.0))
     n_arr, v_min, v_max = envelope.operating_window(row, n_rpm, v_l, n_pts=2)
+    geo = VesselGeometry.from_row(row)
     return s.VesselDefaults(
-        reactor=reactor, D_tank_m=sf(row.get("D_tank_m"), 0.1), D_imp_m=sf(row.get("D_imp_m"), 0.05),
+        reactor=reactor, D_tank_m=geo.D_tank if geo.D_tank > 0 else None,
+        D_imp_m=geo.D_imp if geo.D_imp > 0 else None,
         N_rpm=n_rpm, V_L=v_l,
         Np=sf(row.get("Np"), 1.27), Nq=sf(row.get("Nq"), 0.79),
+        wall_material=match_material(geo.shell_material, WALL_CONDUCTIVITY),
+        wall_thickness_mm=geo.wall_thickness_mm if geo.wall_thickness_mm > 0 else None,
+        lined=geo.lined,
+        lining_material=match_material(geo.lining_material, LINING_CONDUCTIVITY) if geo.lined else "",
+        lining_thickness_mm=geo.lining_thickness_mm if geo.lining_thickness_mm > 0 else None,
         corr_sources=[s.OptionItem(code=m.value, label=m.label) for m in modes],
         corr_status=status, N_rpm_range=(float(n_arr[0]), float(n_arr[-1])),
         V_L_range=(float(v_min), float(v_max)))
@@ -331,8 +368,11 @@ def filling(req: s.FillingRequest) -> s.FillingResult:
         for fld, _ in fields:
             point_cols[fld].append(getattr(res, fld))
         if p.heat is not None:
-            u_val, area = op.jacket_ua(step, p.N_rpm / 60.0, v)
-            ua_col.append(u_val * area)
+            try:
+                u_val, area = op.jacket_ua(step, p.N_rpm / 60.0, v)
+                ua_col.append(u_val * area)
+            except JacketDataMissing:
+                ua_col.append(None)
 
     def present(values: list) -> bool:
         return any(x is not None and np.isfinite(x) and x != 0 for x in values)
@@ -349,6 +389,14 @@ def filling(req: s.FillingRequest) -> s.FillingResult:
     return s.FillingResult(time_min=jsonable(times), V_L=jsonable(volumes), V_end_L=v_end,
                            feed_rate_mL_min=dose * 1000.0 / (req.dosing_time_h * 60.0),
                            series=series, warnings=warnings)
+
+
+def _jacket_ua(inp: op.PointInputs, n_rps: float, v_l: float) -> tuple[float, float]:
+    try:
+        return op.jacket_ua(inp, n_rps, v_l)
+    except JacketDataMissing as exc:
+        raise ValueError("The temperature profile needs U: enter the "
+                         f"{', '.join(exc.missing)} of '{inp.reactor}'.") from None
 
 
 def temperature(req: s.TemperatureRequest) -> s.TemperatureResult:
@@ -374,7 +422,7 @@ def temperature(req: s.TemperatureRequest) -> s.TemperatureResult:
         times = np.linspace(0.0, t_dose, 26)
         path, _custom = _blend_path(p, inp, feed_fluid,
                                     p.V_L + req.dosing_amount_L * times / t_dose)
-        ua_grid = [float(np.prod(op.jacket_ua(step, n_rps, v))) for v, _mix, step in path]
+        ua_grid = [float(np.prod(_jacket_ua(step, n_rps, v))) for v, _mix, step in path]
         dosing = bt.Dosing(t_dose, req.dosing_amount_L, tpf["rho"], tpf["cp"], T_f)
 
         def ua(t: float) -> float:
@@ -383,7 +431,7 @@ def temperature(req: s.TemperatureRequest) -> s.TemperatureResult:
         if not kin.active:
             raise ValueError("Nothing to simulate: select a reaction, or a fed-batch dosing "
                              "(time, amount and temperature).")
-        ua_const = float(np.prod(op.jacket_ua(inp, n_rps, p.V_L)))
+        ua_const = float(np.prod(_jacket_ua(inp, n_rps, p.V_L)))
 
         def ua(t: float) -> float:
             return ua_const
@@ -431,8 +479,8 @@ def recorded_result_row(hydro: dict, *, reactor: str, reaction: str, fluid: str,
             **{col: hydro.get(key, "") for col, key in _RECORDED_HYDRO.items()}}
 
 
-def save_assessment(req: s.AssessmentReportRequest) -> int:
-    """Evaluate the point and append it to Recorded Results; returns the record count."""
+def save_assessment(req: s.AssessmentReportRequest, session: str = "default") -> int:
+    """Evaluate the point and add it to the session's Recorded Results; returns their count."""
     p = req.point
     inp, t_rxn, _row = point_inputs(p)
     require_kinetics(p, t_rxn)
@@ -440,7 +488,7 @@ def save_assessment(req: s.AssessmentReportRequest) -> int:
     row = recorded_result_row(hydro, reactor=p.reactor, reaction=req.reaction_name,
                               fluid=p.fluid.name, T_C=p.fluid.T_C, N_rpm=p.N_rpm, V_L=p.V_L,
                               t_rxn=t_rxn)
-    return repos.results.append([row], ANONYMOUS)
+    return repos.results.append([row], session)
 
 
 # ---------------------------------------------------------------------------
@@ -638,14 +686,15 @@ def kinetics_defaults(reaction: str) -> s.KineticsDefaults:
         fluid=resolved if resolved and resolved in catalog.fluid_names_grouped() else None)
 
 
-def save_comparison(req: s.ComparisonRequest) -> tuple[int, int]:
-    """Append each vessel's max-RPM / max-volume corner to Recorded Results: (saved, total)."""
+def save_comparison(req: s.ComparisonRequest, session: str = "default") -> tuple[int, int]:
+    """Add each vessel's max-RPM / max-volume corner to the session's Recorded Results:
+    (saved, total)."""
     cmp = compare(req)
     rows = scale_up.recorded_rows(cmp["env_df"], reaction=req.reaction_name,
                                   fluid=req.fluid.name, T_C=req.fluid.T_C, t_rxn=cmp["t_rxn"])
     if not rows:
         raise ValueError("Nothing to save.")
-    return len(rows), repos.results.append(rows, ANONYMOUS)
+    return len(rows), repos.results.append(rows, session)
 
 
 def comparison_summary(req: s.ComparisonRequest) -> s.ComparisonResult:
@@ -679,11 +728,15 @@ def bourne_system(req: s.BournePlanRequest) -> plan.BourneSystem:
     v_l = req.V_L or range_midpoint(row, "V_L_min", "V_L_max", sf(row.get("V_L"), 1.0))
     props = fluid_props(req.fluid, req.T_C, req.P_atm)
     geo = VesselGeometry.from_row(row)
+    d_imp = req.D_imp_m or geo.D_imp
+    require_geometry(req.reactor, geo.D_tank, d_imp)
+    h_liq = geo.liquid_height(v_l)
     return plan.BourneSystem(
-        D_imp=req.D_imp_m or sf(row.get("D_imp_m"), 0.05), Np=req.Np or sf(row.get("Np"), 5.0),
+        extra_impellers=geo.submerged_impellers(h_liq),
+        D_imp=d_imp, Np=req.Np or geo.Np,
         rho=props["rho"], mu=props["mu"], D_mol=props["D_mol"], V_L=v_l,
         n_min=sf(row.get("N_rpm_min"), 0.0), n_max=sf(row.get("N_rpm_max"), 1000.0),
-        D_tank=geo.D_tank, H_liquid=geo.liquid_height(v_l))
+        D_tank=geo.D_tank, H_liquid=h_liq)
 
 
 def kpi_assessment(rows: list[s.KpiResponse], test: int) -> dict:
@@ -692,7 +745,6 @@ def kpi_assessment(rows: list[s.KpiResponse], test: int) -> dict:
     df = pd.DataFrame([{
         "KPI": r.name, "Unit": r.unit, low: r.low, ctr: r.centre, high: r.high,
         "Std dev": np.nan if r.std_dev is None else r.std_dev,
-        "Replicates": np.nan if r.replicates is None else r.replicates,
     } for r in rows])
     res = bourne_kpi.assess_kpis(df, test)
     if res is None:
@@ -794,9 +846,16 @@ def bourne_evaluation(req: s.BourneAssessRequest) -> dict:
 LINING_OPTIONS = ["None", *LINING_CONDUCTIVITY]
 
 
-def heat_transfer_inputs(req: s.HeatTransferRequest) -> tuple[dict, dict, pd.Series, dict]:
+def heat_transfer_inputs(req: s.HeatTransferRequest, *, strict: bool = True
+                         ) -> tuple[dict, dict, pd.Series, dict]:
     """(``compute_batch`` / ``compute_reaction_profile`` input dict, HTM database, reactor row,
-    resolved {wall_material, lining_material}) with the Heat Transfer page's defaults."""
+    resolved {wall_material, lining_material}) for a Heat Transfer request.
+
+    Tank and impeller diameter, wall material (or its k) and thickness and - for a lined
+    vessel - the lining material (or its k) and thickness come from the request or the vessel
+    record; none of them is assumed. ``strict`` raises ``ValueError`` naming what is missing;
+    without it the missing entries are None (the page's defaults, for the user to complete).
+    """
     row = _reactor(req.reactor)
     _reactors, _fluids, htm_db = load_csvs(DATA_DIR)
     htm = req.htm or next(iter(htm_db))
@@ -805,44 +864,57 @@ def heat_transfer_inputs(req: s.HeatTransferRequest) -> tuple[dict, dict, pd.Ser
     nu_corr = req.nusselt_correlation or next(iter(NUSSELT_CORRELATIONS))
     if nu_corr not in NUSSELT_CORRELATIONS:
         raise LookupError(f"Unknown Nusselt correlation '{nu_corr}'.")
-    wall = req.wall_material or find_best_material_key(
-        str(row.get("shell_material", "stainless steel")), list(WALL_CONDUCTIVITY))
-    if wall not in WALL_CONDUCTIVITY:
+    geo = VesselGeometry.from_row(row)
+    wall = req.wall_material if req.wall_material is not None else match_material(
+        geo.shell_material, WALL_CONDUCTIVITY)
+    if wall and wall not in WALL_CONDUCTIVITY:
         raise LookupError(f"Unknown wall material '{wall}'.")
     if req.lining_material is None:
-        raw = row.get("lining_material", "")
-        lining = find_best_material_key(str(raw).strip() if pd.notna(raw) else "", LINING_OPTIONS)
+        lining = (match_material(geo.lining_material, LINING_CONDUCTIVITY) if geo.lined else "None")
     else:
         lining = req.lining_material
-    if lining not in LINING_OPTIONS:
+    if lining and lining not in LINING_OPTIONS:
         raise LookupError(f"Unknown lining material '{lining}'.")
-
-    d_tank = req.D_tank_m or sf(row.get("D_tank_m"), 0.1)
-    v_l = req.V_L or range_midpoint(row, "V_L_min", "V_L_max", sf(row.get("V_L"), 1.0))
-    props = thermal_props(req.fluid, req.T_start_C)
-    lining_k = 0.0 if lining == "None" else LINING_CONDUCTIVITY.get(lining, 0.0)
-    lining_mm = 0.0 if lining == "None" else LINING_THICKNESS_DEFAULT.get(lining, 0.002) * 1000.0
+    lined = lining != "None"
 
     def pick(override, default):
         return default if override is None else override
 
+    d_tank = req.D_tank_m or (geo.D_tank if geo.D_tank > 0 else None)
+    d_imp = req.D_imp_m or (geo.D_imp if geo.D_imp > 0 else None)
+    wall_k = pick(req.wall_k_W_mK, WALL_CONDUCTIVITY.get(wall))
+    wall_mm = req.wall_thickness_mm or (geo.wall_thickness_mm if geo.wall_thickness_mm > 0 else None)
+    lining_k = pick(req.lining_k_W_mK, LINING_CONDUCTIVITY.get(lining)) if lined else 0.0
+    lining_mm = (pick(req.lining_thickness_mm,
+                      geo.lining_thickness_mm if geo.lining_thickness_mm > 0 else None)
+                 if lined else 0.0)
+    if strict:
+        require_geometry(req.reactor, d_tank or 0.0, d_imp or 0.0)
+        missing = [name for name, value in (
+            ("wall material", wall_k), ("wall thickness", wall_mm),
+            ("lining material", lining_k if lined else 1.0),
+            ("lining thickness", lining_mm if lined else 1.0)) if not value or value <= 0]
+        if missing:
+            raise ValueError(f"U is not calculated: enter the {', '.join(missing)} of "
+                             f"'{req.reactor}'.")
+
+    v_l = req.V_L or range_midpoint(row, "V_L_min", "V_L_max", sf(row.get("V_L"), 1.0))
+    props = thermal_props(req.fluid, req.T_start_C)
     data = {
         "rho": pick(req.rho_kg_m3, props["rho"]), "mu": pick(req.mu_Pa_s, props["mu"]),
         "cp": pick(req.cp_J_kgK, props["cp"]), "k_fluid": pick(req.k_W_mK, props["k"]),
-        "d_tank": d_tank, "d_imp": req.D_imp_m or sf(row.get("D_imp_m"), 0.05),
+        "d_tank": d_tank, "d_imp": d_imp,
         "n_rpm": req.N_rpm or range_midpoint(row, "N_rpm_min", "N_rpm_max", 300.0),
-        "np_in": req.Np or sf(row.get("Np"), 1.27), "v_l": v_l,
+        "np_in": req.Np or geo.Np, "v_l": v_l,
         "mu_wall": req.mu_wall_Pa_s, "nusselt_correlation": nu_corr, "htm_name": htm,
         "v_jacket": req.v_jacket_m_s, "d_hyd_jacket": req.d_hyd_jacket_m,
         "m_dot_jacket": req.m_dot_jacket_kg_s,
         "cp_jacket": pick(req.cp_jacket_J_kgK, sf(htm_db[htm].get("Cp_J_kgK"), 3500.0)),
         "include_agitator": req.include_agitator,
-        "wall_k": pick(req.wall_k_W_mK, WALL_CONDUCTIVITY.get(wall, 16.0)),
-        "wall_thickness_mm": req.wall_thickness_mm or sf(row.get("wall_thickness_mm"), 5.0),
-        "lining_k": pick(req.lining_k_W_mK, lining_k),
-        "lining_thickness_mm": pick(req.lining_thickness_mm, lining_mm),
+        "wall_k": wall_k, "wall_thickness_mm": wall_mm,
+        "lining_k": lining_k, "lining_thickness_mm": lining_mm,
         "fouling": req.fouling_m2K_W,
-        "a_ht": req.A_ht_m2 or reactor_jacket_area(row, d_tank, v_l),
+        "a_ht": req.A_ht_m2 or (reactor_jacket_area(row, d_tank, v_l) if d_tank else None),
         "t_start": req.T_start_C, "t_jacket": req.T_jacket_C,
     }
     return data, htm_db, row, {"wall_material": wall, "lining_material": lining}
@@ -868,7 +940,7 @@ def heat_transfer_options() -> s.HeatTransferOptions:
 def heat_transfer_defaults(reactor: str) -> s.HeatTransferDefaults:
     """Vessel geometry, operating point and materials the Heat Transfer page loads."""
     data, _htm_db, row, labels = heat_transfer_inputs(
-        s.HeatTransferRequest(reactor=reactor, T_jacket_C=0.0))
+        s.HeatTransferRequest(reactor=reactor, T_jacket_C=0.0), strict=False)
 
     def rng(lo_key: str, hi_key: str):
         lo, hi = sf(row.get(lo_key)), sf(row.get(hi_key))

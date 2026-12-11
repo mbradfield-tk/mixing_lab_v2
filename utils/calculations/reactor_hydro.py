@@ -39,23 +39,31 @@ def _resolve(value, fallback):
 
 def hydro_basics(N: float, D_imp: float, D_tank: float, H: float,
                  rho: float, mu: float, Np: float = None, Nq: float = None,
-                 V_m3: float = None) -> dict:
+                 V_m3: float = None,
+                 extra_impellers: tuple[tuple[float, float], ...] = ()) -> dict:
     """Volume, Reynolds number, resolved Np/Nq, power and specific power.
 
     ``V_m3`` is the actual liquid volume (including the bottom dish); when None the
     flat-bottom cylinder pi/4 D^2 H is used.  ``eps`` is P/V in W/m^3 and ``eps_kg``
     in W/kg; see the module UNIT NOTE.
+
+    ``extra_impellers`` are the (Np, D) of the other submerged impellers on the shaft.
+    The total power is the sum of the individual impeller powers,
+    P = rho N^3 sum(Np_i D_i^5), which holds when the impellers are at least about one
+    impeller diameter apart; closer impellers interact and draw less than the sum.
+    Re, Np, tip speed, pumping and the local maximum dissipation stay those of impeller 1.
     """
     V = V_m3 if V_m3 is not None and V_m3 > 0 else np.pi / 4 * D_tank**2 * H
     nu = mu / rho if rho > 0 else 0.0
     Re = reynolds_number(N, D_imp, rho, mu) if mu > 0 else 0.0
     Np = _resolve(Np, lambda: power_number_correlation(Re))
     Nq = _resolve(Nq, pumping_number_default)
-    P = impeller_power(Np, rho, N, D_imp)
+    P = impeller_power(Np, rho, N, D_imp) + sum(
+        impeller_power(np_i, rho, N, d_i) for np_i, d_i in extra_impellers)
     eps = power_per_volume(P, V) if V > 0 else 0.0
     eps_kg = eps / rho if rho > 0 else 0.0
     return {"V": V, "nu": nu, "Re": Re, "Np": Np, "Nq": Nq,
-            "P": P, "eps": eps, "eps_kg": eps_kg}
+            "P": P, "eps": eps, "eps_kg": eps_kg, "impellers": 1 + len(extra_impellers)}
 
 
 def assemble_hydro(b: dict, *, N: float, D_imp: float, mu: float,
@@ -75,6 +83,7 @@ def assemble_hydro(b: dict, *, N: float, D_imp: float, mu: float,
         "Re": b["Re"],
         "Np": b["Np"],
         "Power (W)": P,
+        "Impellers in power": b.get("impellers", 1),
         "P/V (W/m³)": eps,
         "EDR ε̄ (W/kg)": eps_kg,
         "P/V (W/L)": eps / 1000,
@@ -106,10 +115,12 @@ def compute_reactor_hydro(
     v_s: float = 0.0, coalescing: bool = True,
     D_mol: float = 2.3e-9,
     V_m3: float = None,
+    extra_impellers: tuple[tuple[float, float], ...] = (),
 ) -> dict:
     """Return a dictionary of all computed hydrodynamic parameters (literature
-    correlations throughout).  Pass ``V_m3`` (actual fill volume) whenever known."""
-    b = hydro_basics(N, D_imp, D_tank, H, rho, mu, Np, Nq, V_m3)
+    correlations throughout).  Pass ``V_m3`` (actual fill volume) whenever known and
+    ``extra_impellers`` (Np, D of the other submerged impellers) for the total power."""
+    b = hydro_basics(N, D_imp, D_tank, H, rho, mu, Np, Nq, V_m3, extra_impellers)
     eps_max = epsilon_max_estimate(b["Np"], N, D_imp)
     return assemble_hydro(
         b, N=N, D_imp=D_imp, mu=mu,

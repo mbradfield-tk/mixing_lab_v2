@@ -61,3 +61,9 @@ def test_fill_summary_includes_vortex_only_with_rpm():
     assert fill_summary(row, 5.0)["vortex"] is None
     v = fill_summary(row, 5.0, rpm=300)["vortex"]
     assert v["depth_mm"] > 0 and "surface_m" not in v
+
+
+def test_an_impeller_above_the_resting_level_is_not_reported_as_uncovered():
+    # A second impeller far above the liquid cannot be "reached" by a shallow vortex.
+    _geom, _level, v = _state(60, impeller_count=2, imp2_clearance_m=0.28, D_imp2_m=0.1)
+    assert not any("top impeller" in w for w in v["warnings"])

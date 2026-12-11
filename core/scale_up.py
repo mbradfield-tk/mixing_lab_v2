@@ -321,7 +321,15 @@ def heat_summary_data(env_df: pd.DataFrame, names) -> list[dict]:
         if sub.empty:
             continue
         c = sub.iloc[0]
-        q_gen, q_cool = c.get("Q_gen (W)", 0.0), c.get("Q_cool (W)", 0.0)
+        q_gen = c.get("Q_gen (W)", 0.0)
+        missing = c.get("Jacket data missing")
+        if isinstance(missing, str) and missing:
+            # No U without the vessel's wall / lining data (nothing is assumed).
+            rows.append({"reactor": name, "V_L": c["V_L"], "U": np.nan, "A_ht": np.nan,
+                         "Q_gen": q_gen, "Q_cool": np.nan, "ratio_pct": np.nan,
+                         "assessment": f"⚠️ Not assessed - U needs the {missing}"})
+            continue
+        q_cool = c.get("Q_cool (W)", 0.0)
         rows.append({
             "reactor": name, "V_L": c["V_L"], "U": c.get("U (W/m²·K)", 0),
             "A_ht": c.get("A_ht (m²)", 0), "Q_gen": q_gen, "Q_cool": q_cool,
@@ -423,5 +431,7 @@ def impact_ratios(env_df: pd.DataFrame, present: list[str], incl_heat: bool) -> 
             entry["Cooling"] = ("≈ Similar" if abs(delta) < 1 else
                                 (f"✅ Improves ({delta:+.1f} pp)" if delta < 0
                                  else f"⚠️ Worse ({delta:+.1f} pp)"))
+        elif incl_heat:
+            entry["Cooling"] = "—"  # no U for one of the two vessels (wall / lining data missing)
         rows.append(entry)
     return rows

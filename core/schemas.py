@@ -95,6 +95,16 @@ class GeometryOverrides(Contract):
     D_imp_m: float | None = Field(None, gt=0)
     Np: float | None = Field(None, gt=0, description="Power number")
     Nq: float | None = Field(None, gt=0, description="Pumping number")
+    wall_material: str | None = Field(None, description="Jacket wall material (heat balance); "
+                                      "default: the vessel record")
+    wall_thickness_mm: float | None = Field(None, gt=0)
+    lined: bool | None = Field(None, description="Whether the vessel has a lining")
+    lining_material: str | None = None
+    lining_thickness_mm: float | None = Field(None, gt=0)
+    wall_from_record: bool = Field(
+        True, description="True: a wall / lining entry left as None is taken from the vessel "
+        "record. False: the entries here are the complete wall data (as shown on the page), so "
+        "a None is missing and U is not calculated")
 
 
 class PointRequest(Contract):
@@ -126,6 +136,8 @@ class PointResult(Contract):
     Np: Num = _hydro("Np", "Power number (–)")
     Nq: Num = _hydro("Nq", "Pumping number (–)", None)
     power_W: Num = _hydro("Power (W)")
+    impellers_in_power: Num = _hydro("Impellers in power", "Submerged impellers summed into the "
+                                     "power draw (1 with a fitted power number)", None)
     torque_N_m: Num = _hydro("Torque (N·m)")
     torque_per_volume_N_m_m3: Num = _hydro("Torque/V (N·m/m³)")
     P_V_W_m3: Num = _hydro("P/V (W/m³)")
@@ -185,9 +197,14 @@ class PointResult(Contract):
     t_meso_s: Num = _hydro("Mesomixing time t_meso (s)", "Feed-plume mesomixing time "
                            "1.2·(d_feed²/ε_feed)^(1/3); None without a feed", None)
     Q_gen_W: Num = _hydro("Q_gen (W)", "", None)
+    jacket_data_missing: str | None = _hydro(
+        "Jacket data missing", "Wall / lining data without which U, Q_cool and the heat-balance "
+        "ratio are not calculated (e.g. 'wall thickness, lining thickness')", None)
     Q_cool_W: Num = _hydro("Q_cool (W)", "", None)
     U_W_m2K: Num = _hydro("U (W/m²·K)", "", None)
     A_ht_m2: Num = _hydro("A_ht (m²)", "", None)
+    UA_W_K: Num = _hydro("UA (W/K)", "Jacket UA = U · A_ht at the current fill", None)
+    sUA_W_K_m3: Num = _hydro("sUA (W/K·m³)", "Specific UA = UA / working (fill) volume", None)
     Q_gen_over_Q_cool_pct: Num = _hydro("Q_gen/Q_cool (%)", "Net heat load / Q_cool; None when "
                                         "Q_cool = 0", None)
     Q_feed_W: Num = _hydro("Q_feed (W)", "Feed sensible heat into the batch, m·Cp·(T_feed − "
@@ -331,12 +348,17 @@ class AssessmentTables(Contract):
 
 class VesselDefaults(Contract):
     reactor: str
-    D_tank_m: float
-    D_imp_m: float
+    D_tank_m: float | None = Field(description="None when not recorded: the user must enter it")
+    D_imp_m: float | None = Field(description="None when not recorded: the user must enter it")
     N_rpm: float
     V_L: float
     Np: float
     Nq: float
+    wall_material: str = Field(description="Wall material key, '' when unknown")
+    wall_thickness_mm: float | None
+    lined: bool
+    lining_material: str = Field(description="Lining material key, '' when unknown or unlined")
+    lining_thickness_mm: float | None
     corr_sources: list["OptionItem"]
     corr_status: str
     N_rpm_range: tuple[float, float] = Field(description="Speed range for the inputs (database, "
@@ -645,6 +667,8 @@ class ComparisonRequest(Contract):
     T_coolant_C: float = Field(15.0, description="Jacket coolant (heat balance when dH != 0)")
     scale_param: str = Field("", description="Scale-up matching parameter named in the report")
     scale_basis_reactor: str = ""
+    scale_up: ScaleUpSpec | None = Field(
+        None, description="Scale-up match to include in the comparison report (reports only)")
 
 
 class ScaleUpRequest(_NeedsParameters):
@@ -909,8 +933,7 @@ class KpiResponse(Contract):
     low: float = Field(description="Response at the low setting (low speed / slow feed / surface)")
     centre: float
     high: float = Field(description="Response at the high setting (high speed / fast feed / impeller)")
-    std_dev: float | None = Field(None, ge=0, description="Replicate standard deviation")
-    replicates: int | None = Field(None, ge=1)
+    std_dev: float | None = Field(None, ge=0, description="Standard deviation of the measurement")
 
 
 class BournePlanRequest(Contract):
@@ -1031,6 +1054,9 @@ class BourneDefaults(Contract):
     V_L_range: tuple[float, float] = Field(description="Fill-volume range for the inputs (database, "
                                            "else a band around the default)")
     centre_rpm: float = Field(description="Mid speed range (Custom RPM centre default)")
+    D_tank_m: float | None = Field(None, description="None when not recorded: complete the vessel record")
+    D_imp_m: float | None = Field(None, description="None when not recorded: the user must enter it "
+                                  "(BournePlanRequest.D_imp_m)")
     reactor_limits: list[Row] = Field(description="Volume / speed limits table (page formatting)")
 
 
@@ -1195,18 +1221,19 @@ class HeatTransferOptions(Contract):
 
 class HeatTransferDefaults(Contract):
     """Inputs the Heat Transfer page loads for a vessel."""
-    D_tank_m: float
-    D_imp_m: float
+    D_tank_m: float | None = Field(description="None when not recorded: the user must enter it")
+    D_imp_m: float | None = Field(description="None when not recorded: the user must enter it")
     N_rpm: float
     Np: float
     V_L: float
-    A_ht_m2: float
-    wall_material: str
-    wall_k_W_mK: float
-    wall_thickness_mm: float
-    lining_material: str
-    lining_k_W_mK: float
-    lining_thickness_mm: float
+    A_ht_m2: float | None
+    wall_material: str = Field(description="'' when the shell material is unknown")
+    wall_k_W_mK: float | None
+    wall_thickness_mm: float | None = Field(description="None when not recorded")
+    lining_material: str = Field(description="'None' for an unlined vessel, '' for a lined vessel "
+                                 "whose lining material is not recorded")
+    lining_k_W_mK: float | None
+    lining_thickness_mm: float | None = Field(description="None when not recorded (lined vessels)")
     N_rpm_range: tuple[float, float] | None = Field(description="Recorded speed range, if any")
     V_L_range: tuple[float, float] | None
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from "react";
 import { api, postForFile, unwrap, uploadFile, type Schemas } from "../api/client";
 import { CaseBar } from "../components/CaseBar";
 import { NumberField, SelectField, Switch } from "../components/Form";
@@ -13,21 +13,32 @@ import { NoticeBar, useNotice } from "../components/Notice";
 import { PropertyTable } from "../components/PropertyTable";
 import { ResultTable } from "../components/ResultTable";
 import { Card, ErrorNote, PageTitle } from "../components/ui";
-import { useDebounced } from "../hooks";
+import { useSequence } from "../hooks";
 import { mergeKnown, usePageRef, usePageState, type CaseFile } from "../state/pageState";
 import { LOADING_BASES, downloadBlob, loadingUnit, sliderStep, switchBasis, type LoadingBasis } from "./assessment/model";
 import {
   BLANK_PROJECT, DA_ZONES, INITIAL, SPEED_ZONES, SUMMARY_PENDING, SUMMARY_PRE_START, buildProtocol, bySeverity, daContext,
   findingRows, importPatch, reactionList, reactionPatch, severityCounts, sf, splitHeadline, suspensionTiles, timescaleTiles,
-  type BourneImport, type Inputs, type Project,
+  type BourneImport, type Inputs, type Project, type ProtocolBody,
 } from "./sensitivity/model";
 
 const NOT_RESOLVED = { code: "", label: "Not resolved" };
 const SELECT = { code: "", label: "- select -" };
 const TEST_LABELS = ["Test 1", "Test 2", "Test 3"];
 
+/** True while the inputs differ from those the assessment on screen was run for. */
+const Stale = createContext(false);
+
 function ResultBox({ children, tone }: { children: ReactNode; tone?: Tone }) {
-  return <div className={`result-box${tone ? ` tone-${tone}` : ""}`}>{children}</div>;
+  const stale = useContext(Stale);
+  return (
+    <div
+      className={`result-box${tone ? ` tone-${tone}` : ""}${stale ? " is-stale" : ""}`}
+      title={stale ? "For the previous inputs — click Update assessment" : undefined}
+    >
+      {children}
+    </div>
+  );
 }
 
 function bourneTone(b: Schemas["BourneTestRow"]): Tone {
@@ -89,7 +100,6 @@ export function MixingSensitivity() {
   const [inputs, setInputs] = usePageState<Inputs>("inputs", INITIAL);
   const set = (patch: Partial<Inputs>) => setInputs((i) => ({ ...i, ...patch }));
   const [project, setProject] = usePageState<Project>("project", BLANK_PROJECT);
-  const [started, setStarted] = usePageState("started", false);
   const [daRanges, setDaRanges] = usePageState<{ N: [number, number]; V: [number, number] } | null>("daRanges", null);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -106,30 +116,44 @@ export function MixingSensitivity() {
   const reactions = reactionList(inputs.kineticsAvail, options.data?.reactions_measured ?? [], options.data?.reaction_classes ?? []);
 
   const report = (p: Promise<unknown>) => void p.catch((e: Error) => setNotice({ kind: "error", text: e.message }));
+  const begin = useSequence();
   async function loadReaction(name: string) {
+    const current = begin("reaction");
     const d = unwrap(await api.GET("/api/v1/sensitivity/reaction-defaults", { params: { query: { reaction: name } } }));
-    set(reactionPatch(name, d));
+    if (current()) set(reactionPatch(name, d));
   }
   async function updateRhoCp(T: string) {
     if (!inputs.reaction) return;
+    const current = begin("rhoCp");
     const d = unwrap(
       await api.GET("/api/v1/sensitivity/reaction-defaults", { params: { query: { reaction: inputs.reaction, T_C: sf(T, 25) } } }),
     );
-    if (d.rho_cp_kJ_m3K != null) set({ rhoCp: String(d.rho_cp_kJ_m3K) });
+    if (current() && d.rho_cp_kJ_m3K != null) set({ rhoCp: String(d.rho_cp_kJ_m3K) });
   }
-  async function loadVessel(name: string, keepInputs = false) {
+  // ``imported`` (a case file's inputs) is applied together with the vessel's ranges, so the
+  // knob / fader do not clamp it to the previously selected vessel's range.
+  async function loadVessel(name: string, keepInputs = false, imported?: Inputs) {
+    const current = begin("vessel");
     const [d, v] = await Promise.all([
       api.GET("/api/v1/bourne/defaults/{name}", { params: { path: { name } } }).then(unwrap),
       api.GET("/api/v1/assessment/vessel-defaults/{name}", { params: { path: { name } } }).then(unwrap),
     ]);
+    if (!current()) return;
     setDaRanges({ N: [v.N_rpm_range[0], v.N_rpm_range[1]], V: [v.V_L_range[0], v.V_L_range[1]] });
+    if (imported) setInputs(imported);
     if (!keepInputs) set({ daReactor: name, daRpm: String(d.centre_rpm), daVl: String(d.V_L) });
   }
   async function importCase(file: CaseFile) {
     const next = mergeKnown(INITIAL, file.inputs);
-    setInputs(next);
     setProject(mergeKnown(BLANK_PROJECT, file.project));
-    if (next.daReactor) await loadVessel(next.daReactor, true);
+    if (next.daReactor) {
+      try {
+        await loadVessel(next.daReactor, true, next);
+      } catch (e) {
+        setInputs(next);
+        throw e;
+      }
+    } else setInputs(next);
   }
   async function loadParticle(name: string) {
     if (!name) return;
@@ -155,18 +179,50 @@ export function MixingSensitivity() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [options.data, msOptions.data]);
 
-  // --- live assessment once started -------------------------------------------
-  const built = buildProtocol(inputs, dhRefs);
+  // --- assessment: runs only when the user asks for it ---------------------------
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const built = useMemo(() => buildProtocol(inputs, dhRefs), [inputs, msOptions.data]);
   const body = "body" in built ? built.body : null;
-  const debounced = useDebounced(body, 300);
-  const page = useQuery({
-    queryKey: ["sensitivity-page", debounced],
-    queryFn: async () => unwrap(await api.POST("/api/v1/sensitivity/page", { body: debounced! })),
-    enabled: started && !!debounced,
-    placeholderData: (prev) => prev,
+  const [assessed, setAssessed] = usePageState<{ key: string; body: ProtocolBody; res: Schemas["ProtocolPage"] } | null>(
+    "assessed",
+    null,
+  );
+  const assess = useMutation({
+    mutationFn: async (request: ProtocolBody) => ({
+      key: JSON.stringify(request),
+      body: request,
+      res: unwrap(await api.POST("/api/v1/sensitivity/page", { body: request })),
+    }),
+    onSuccess: (result) => {
+      setAssessed(result);
+      setNotice({ kind: "success", text: "Assessment run with the current inputs." });
+    },
+    onError: (e: Error) => setNotice({ kind: "error", text: e.message }),
   });
-  const res = started ? page.data : undefined;
-  const stale = !!res && JSON.stringify(debounced) !== JSON.stringify(body);
+  const res = assessed?.res;
+  // The steps and verdict on screen belong to the inputs of the last run, not to later edits.
+  const stale = !!assessed && assessed.key !== (body ? JSON.stringify(body) : null);
+  const runButton = (
+    <button
+      type="button"
+      className={`compute-btn ${!assessed || stale ? "primary" : "done"}`}
+      disabled={!body || assess.isPending}
+      onClick={() => body && assess.mutate(body)}
+    >
+      {assess.isPending ? "Assessing…" : assessed ? "Update assessment" : "Run assessment"}
+    </button>
+  );
+  const runStatus =
+    "error" in built ? (
+      <p className="stale-note">⚠️ {built.error}</p>
+    ) : assess.isError ? (
+      <ErrorNote error={assess.error} />
+    ) : stale ? (
+      <p className="stale-note">
+        ⚠️ Inputs changed since the assessment was run — the step results and verdict below are for the previous inputs.
+        Click <em>Update assessment</em> to refresh them.
+      </p>
+    ) : null;
   const step = (n: number) => (res?.steps[n] ? <Markdown>{res.steps[n]}</Markdown> : null);
   const stepTone = (n: number) => (res?.steps[n] ? toneOf(res.steps[n]) : undefined);
 
@@ -186,9 +242,9 @@ export function MixingSensitivity() {
 
   const pdf = useMutation({
     mutationFn: () => {
-      if (!res?.ready || !body) throw new Error("Complete the assessment (Steps 2, 3, 5 and 6) before exporting.");
+      if (!assessed?.res.ready) throw new Error("Complete the assessment (Steps 2, 3, 5 and 6) before exporting.");
       return postForFile("/api/v1/reports/sensitivity", {
-        protocol: body,
+        protocol: assessed.body,
         reaction_name: inputs.reaction,
         bourne_meta: inputs.bourneMeta,
         project: {
@@ -207,7 +263,7 @@ export function MixingSensitivity() {
   const codeOf = (name: string, lbl: string) => enums[name]?.find((o) => o.label === lbl)?.code ?? lbl;
 
   return (
-    <>
+    <Stale.Provider value={stale}>
       <PageTitle pageKey="Mixing_Sensitivity">Reaction Sensitivity Protocol</PageTitle>
       <CaseBar
         page="reaction-sensitivity"
@@ -220,7 +276,7 @@ export function MixingSensitivity() {
       {(options.isError || msOptions.isError) && <ErrorNote error={options.error ?? msOptions.error} />}
       <p>
         Find out <strong>whether a reaction is sensitive to mixing</strong> and, if so, <strong>which mechanism</strong>{" "}
-        controls it. Fill in the steps, then run the assessment for an overall verdict.
+        controls it. Fill in the steps, then run the assessment for each step&apos;s result and the overall verdict.
       </p>
       <details>
         <summary>Decision-tree flowsheet</summary>
@@ -260,22 +316,10 @@ export function MixingSensitivity() {
         </div>
       </Card>
 
-      {started && (
-        <p className="button-row">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              void page.refetch();
-              setNotice({ kind: "success", text: "Assessment updated with the current inputs." });
-            }}
-          >
-            Update assessment
-          </button>
-        </p>
-      )}
-      {"error" in built && <p className="stale-note">{built.error}</p>}
-      {page.isError && started && <ErrorNote error={page.error} />}
+      <div className="run-bar">
+        {assessed && runButton}
+        {runStatus}
+      </div>
 
       <Card title="Step 1 - Bourne Protocol Pre-Screen">
         <p>Have you run the Bourne Protocol? Enter the outcome or import its results CSV.</p>
@@ -362,14 +406,16 @@ export function MixingSensitivity() {
               {
                 title: "Kinetics",
                 rows: [
-                  { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.k, onChange: (k) => set({ k }) },
+                  { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.k, optional: true, min: 0, onChange: (k) => set({ k }) },
                   {
                     label: "Initial concentration C₀",
                     unit: "mol/L",
                     value: inputs.c0,
+                    optional: true,
+                    min: 0,
                     onChange: (c0) => set(sf(c0) > 0 ? { c0, c0Heat: String(Math.round(sf(c0) * 1e4) / 1e4) } : { c0 }),
                   },
-                  { label: "Reaction time t_rxn", unit: "s (0 = from k)", value: inputs.tRxn, onChange: (tRxn) => set({ tRxn }) },
+                  { label: "Reaction time t_rxn", unit: "s (0 = from k)", value: inputs.tRxn, optional: true, min: 0, onChange: (tRxn) => set({ tRxn }) },
                   {
                     label: "Temperature",
                     unit: "°C",
@@ -379,7 +425,7 @@ export function MixingSensitivity() {
                       report(updateRhoCp(T));
                     },
                   },
-                  { label: "Heat of reaction ΔH", unit: "kJ/mol", value: inputs.dH, onChange: (dH) => set({ dH }) },
+                  { label: "Heat of reaction ΔH", unit: "kJ/mol", value: inputs.dH, optional: true, onChange: (dH) => set({ dH }) },
                 ],
               },
             ]}
@@ -425,8 +471,8 @@ export function MixingSensitivity() {
                         options: options.data?.particles ?? [],
                         onChange: (v) => report(loadParticle(v)),
                       },
-                      { label: "Density ρ_p", unit: "kg/m³", value: inputs.rhoP, onChange: (rhoP) => set({ rhoP }) },
-                      { label: "Size d50", unit: "µm", value: inputs.d50, onChange: (d50) => set({ d50 }) },
+                      { label: "Density ρ_p", unit: "kg/m³", value: inputs.rhoP, positive: true, onChange: (rhoP) => set({ rhoP }) },
+                      { label: "Size d50", unit: "µm", value: inputs.d50, positive: true, onChange: (d50) => set({ d50 }) },
                       {
                         label: "Loading basis",
                         value: inputs.loadingBasis,
@@ -437,15 +483,15 @@ export function MixingSensitivity() {
                             xWt: switchBasis(inputs.xWt, inputs.loadingBasis, v as LoadingBasis),
                           }),
                       },
-                      { label: "Solids loading", unit: loadingUnit(inputs.loadingBasis), value: inputs.xWt, onChange: (xWt) => set({ xWt }) },
+                      { label: "Solids loading", unit: loadingUnit(inputs.loadingBasis), value: inputs.xWt, min: 0, onChange: (xWt) => set({ xWt }) },
                       {
                         label: "= Solids loading",
                         unit: loadingUnit(inputs.loadingBasis === "wt" ? "g100" : "wt"),
                         readOnly: true,
                         value: switchBasis(inputs.xWt, inputs.loadingBasis, inputs.loadingBasis === "wt" ? "g100" : "wt"),
                       },
-                      { label: "Zwietering S", unit: "–", value: inputs.szw, onChange: (szw) => set({ szw }) },
-                      { label: "GMB z", unit: "–", value: inputs.gmbZ, onChange: (gmbZ) => set({ gmbZ }) },
+                      { label: "Zwietering S", unit: "–", value: inputs.szw, positive: true, onChange: (szw) => set({ szw }) },
+                      { label: "GMB z", unit: "–", value: inputs.gmbZ, positive: true, onChange: (gmbZ) => set({ gmbZ }) },
                     ],
                   },
                 ]}
@@ -526,12 +572,13 @@ export function MixingSensitivity() {
               {
                 title: "Heat balance",
                 rows: [
-                  { label: "Volumetric heat capacity ρ·Cp", unit: "kJ/m³·K", value: inputs.rhoCp, onChange: (rhoCp) => set({ rhoCp }) },
-                  { label: "Limiting-reagent C₀", unit: "mol/L", value: inputs.c0Heat, onChange: (c0Heat) => set({ c0Heat }) },
+                  { label: "Volumetric heat capacity ρ·Cp", unit: "kJ/m³·K", value: inputs.rhoCp, optional: true, min: 0, onChange: (rhoCp) => set({ rhoCp }) },
+                  { label: "Limiting-reagent C₀", unit: "mol/L", value: inputs.c0Heat, optional: true, min: 0, onChange: (c0Heat) => set({ c0Heat }) },
                   {
                     label: "ΔH override",
                     unit: "kJ/mol (0 = Step 2)",
                     value: inputs.dhOverride,
+                    optional: true,
                     onChange: (dhOverride) => set({ dhOverride }),
                   },
                   {
@@ -577,7 +624,7 @@ export function MixingSensitivity() {
                   unit="RPM"
                 />
               ) : (
-                <NumberField label="Agitation speed N (RPM)" value={inputs.daRpm} onChange={(daRpm) => set({ daRpm })} />
+                <NumberField label="Agitation speed N (RPM)" value={inputs.daRpm} rule="positive" onChange={(daRpm) => set({ daRpm })} />
               )}
               {daRanges && daRanges.V[1] > daRanges.V[0] ? (
                 <Fader
@@ -590,7 +637,7 @@ export function MixingSensitivity() {
                   unit="L"
                 />
               ) : (
-                <NumberField label="Working volume (L)" value={inputs.daVl} onChange={(daVl) => set({ daVl })} />
+                <NumberField label="Working volume (L)" value={inputs.daVl} rule="positive" onChange={(daVl) => set({ daVl })} />
               )}
             </InstrumentPanel>
           </>
@@ -626,24 +673,11 @@ export function MixingSensitivity() {
         </details>
       </Card>
 
-      {!started && (
-        <Card title="Ready?">
-          <p>Run the assessment to see each step&apos;s result and the overall verdict.</p>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => {
-              setStarted(true);
-              if (inputs.reaction) report(loadReaction(inputs.reaction));
-            }}
-          >
-            Run assessment
-          </button>
-        </Card>
-      )}
-
       <Card title="Step 8 - Summary & Recommendations">
-        {stale && <p className="stale-note">Updating…</p>}
+        <div className="run-bar">
+          {runButton}
+          {runStatus}
+        </div>
         <Markdown>{res ? (res.ready ? "" : SUMMARY_PENDING) : SUMMARY_PRE_START}</Markdown>
         {res?.ready && (
           <SummaryDashboard res={res} bourne={inputs.bourneFindings} />
@@ -659,6 +693,6 @@ export function MixingSensitivity() {
         </Card>
       )}
       <NoticeBar notice={notice} onClose={() => setNotice(null)} />
-    </>
+    </Stale.Provider>
   );
 }

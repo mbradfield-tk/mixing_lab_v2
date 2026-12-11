@@ -5,7 +5,7 @@ import json
 from typing import Annotated, Any
 
 from fastapi import (
-    APIRouter, Body, Depends, File, Form, HTTPException, Query, Response, UploadFile, status,
+    APIRouter, Body, Depends, File, Form, Header, HTTPException, Query, Response, UploadFile, status,
 )
 
 from api.routers import attachment
@@ -14,6 +14,7 @@ from core import repositories as repos
 from core import tables
 from core import vessel_import as vimport
 from core.auth import Principal
+from core.csv_store import table_lock
 from core.serialize import jsonable
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -64,27 +65,30 @@ def table_router(repo: repos.Repository, prefix: str, tag: str) -> APIRouter:
     @router.post("", status_code=status.HTTP_201_CREATED, summary=f"Add a {noun} (validated)")
     def create(data: dict[str, Any] = Body(...),
                principal: Principal = Depends(current_principal)) -> dict[str, Any]:
-        df = repo.create(repo.load(), data, principal)
+        with table_lock:
+            df = repo.create(repo.load(), data, principal)
         return jsonable(df.iloc[-1].to_dict())
 
     @router.patch("/{name:path}", summary=f"Change fields of a {noun}")
     def update(name: str, changes: dict[str, Any] = Body(...),
                principal: Principal = Depends(current_principal)) -> dict[str, Any]:
-        new_name = changes.get(repo.name_col, name)
-        df = repo.update(repo.load(), name, changes, principal)
+        with table_lock:
+            df = repo.update(repo.load(), name, changes, principal)
+        new_name = str(changes[repo.name_col]).strip() if repo.name_col in changes else name
         return jsonable(repo.get(new_name, df))
 
     @router.delete("/{name:path}", status_code=status.HTTP_204_NO_CONTENT,
                    summary=f"Delete a {noun}")
     def delete(name: str, principal: Principal = Depends(current_principal)) -> Response:
-        df = repo.load()
-        repo.delete(df, {"index": repo.index_of(df, name)}, principal)
+        with table_lock:
+            df = repo.load()
+            repo.delete(df, {"index": repo.index_of(df, name)}, principal)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     if isinstance(repo, repos.ReactorRepository):
         @router.post("/import/preview", summary="Reviewable changes in an uploaded vessel CSV")
         async def import_preview(file: UploadFile = File(...)) -> list[dict[str, Any]]:
-            new_df = tables.read_upload_csv(await read_upload(file))
+            new_df = tables.read_upload_csv(await read_upload(file), **tables.TABLE_UPLOAD_KWARGS)
             changes = repo.import_changes(repo.load(), new_df)
             return [{"id": i, **jsonable(c)} for i, c in enumerate(changes)]
 
@@ -96,13 +100,14 @@ def table_router(repo: repos.Repository, prefix: str, tag: str) -> APIRouter:
                 accepted = {int(i) for i in json.loads(accept)}
             except (TypeError, ValueError):
                 raise ValueError("accept must be a JSON list of change ids.") from None
-            new_df = tables.read_upload_csv(await read_upload(file))
-            working = repo.load()
-            changes = repo.import_changes(working, new_df)
-            for i, change in enumerate(changes):
-                if i in accepted:
-                    working = vimport.apply_import_change(working, change)
-            df, assigned = repo.apply_import(working, principal)
+            new_df = tables.read_upload_csv(await read_upload(file), **tables.TABLE_UPLOAD_KWARGS)
+            with table_lock:
+                working = repo.load()
+                changes = repo.import_changes(working, new_df)
+                for i, change in enumerate(changes):
+                    if i in accepted:
+                        working = vimport.apply_import_change(working, change)
+                df, assigned = repo.apply_import(working, principal)
             return {"applied": len(accepted & set(range(len(changes)))),
                     "skipped": len(changes) - len(accepted & set(range(len(changes)))),
                     "new_reactor_ids": assigned, "count": len(df)}
@@ -110,41 +115,50 @@ def table_router(repo: repos.Repository, prefix: str, tag: str) -> APIRouter:
         @router.put("/import", summary="Replace the table with an uploaded CSV")
         async def import_replace(file: UploadFile = File(...),
                                  principal: Principal = Depends(current_principal)) -> dict:
-            df = repo.replace(tables.read_upload_csv(await read_upload(file)), principal)
+            new_df = tables.read_upload_csv(await read_upload(file), **tables.TABLE_UPLOAD_KWARGS)
+            with table_lock:
+                df = repo.replace(new_df, principal)
             return {"count": len(df)}
 
     return router
 
 
+SessionId = Annotated[str, Header(alias="X-Session-Id", max_length=64,
+                                 description="Browser-session id; results are kept per session")]
+
+
 def results_router() -> APIRouter:
+    """Recorded results live in memory for the browser session that saved them."""
     router = APIRouter(prefix="/results", tags=["Recorded results"])
     repo = repos.results
 
-    def _filtered(reactor: list[str] | None, reaction: list[str] | None,
+    def _filtered(session: str, reactor: list[str] | None, reaction: list[str] | None,
                   fluid: list[str] | None):
-        return repos.filter_results(repo.load(), reactor, reaction, fluid)
+        return repos.filter_results(repo.load(session), reactor, reaction, fluid)
 
-    @router.get("", summary="Saved results (filter by reactor / reaction / fluid)")
-    def list_results(reactor: Names = None, reaction: Names = None,
-                     fluid: Names = None) -> dict[str, Any]:
-        df = _filtered(reactor, reaction, fluid)
+    @router.get("", summary="This session's saved results (filter by reactor / reaction / fluid)")
+    def list_results(reactor: Names = None, reaction: Names = None, fluid: Names = None,
+                     session: SessionId = "default") -> dict[str, Any]:
+        df = _filtered(session, reactor, reaction, fluid)
         safe, potential, limited = repos.result_counts(df)
         return {"records": jsonable(df), "count": len(df),
                 "counts": {"reaction_limited": safe, "potentially_sensitive": potential,
                            "mixing_sensitive": limited}}
 
     @router.get("/export", summary="Download (filtered) results as CSV")
-    def export(reactor: Names = None, reaction: Names = None, fluid: Names = None) -> Response:
-        return _csv_response(_filtered(reactor, reaction, fluid), "mixing_lab_results.csv")
+    def export(reactor: Names = None, reaction: Names = None, fluid: Names = None,
+               session: SessionId = "default") -> Response:
+        return _csv_response(tables.formula_safe(_filtered(session, reactor, reaction, fluid)),
+                             "mixing_lab_results.csv")
 
-    @router.post("", status_code=status.HTTP_201_CREATED, summary="Save results")
-    def append(rows: list[dict[str, Any]] = Body(..., min_length=1),
-               principal: Principal = Depends(current_principal)) -> dict[str, int]:
-        return {"count": repo.append(rows, principal)}
+    @router.post("", status_code=status.HTTP_201_CREATED, summary="Save results for this session")
+    def append(rows: list[dict[str, Any]] = Body(..., min_length=1, max_length=500),
+               session: SessionId = "default") -> dict[str, int]:
+        return {"count": repo.append(rows, session)}
 
-    @router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Clear all results")
-    def clear(principal: Principal = Depends(current_principal)) -> Response:
-        repo.clear(repo.load(), principal)
+    @router.delete("", status_code=status.HTTP_204_NO_CONTENT, summary="Clear this session's results")
+    def clear(session: SessionId = "default") -> Response:
+        repo.clear(session)
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router

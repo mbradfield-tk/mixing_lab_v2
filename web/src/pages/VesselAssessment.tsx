@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { api, postForFile, unwrap, type Schemas } from "../api/client";
 import type { Row } from "../api/tables";
@@ -8,20 +8,22 @@ import { Chart } from "../components/Chart";
 import { NumberField, Segmented, SelectField, Switch } from "../components/Form";
 import { Fader, InstrumentPanel, Knob, Selector, Setpoint } from "../components/Instrument";
 import {
-  InsightCard, InsightGrid, StatGrid, TableDetails, statsFromRows, stripIcon, toneOf, type Stat,
+  Pill, StatGrid, TableDetails, VerdictBanner, statsFromRows, stripIcon, toneOf, type Stat,
 } from "../components/Insights";
 import { MultiSelect } from "../components/MultiSelect";
 import { NoticeBar, useNotice } from "../components/Notice";
 import { PropertyTable } from "../components/PropertyTable";
-import { sym } from "../components/Sym";
+import { symNode } from "../components/Sym";
 import { Card, ErrorNote, MenuIcon, PageLink, PageTitle } from "../components/ui";
+import { VesselSchematic, type Drawing } from "../components/VesselSchematic";
 import { VesselViewer, type VesselMedia } from "../components/VesselViewer";
-import { formatG } from "../format";
-import { useDebounced } from "../hooks";
+import { formatG, tidyNumber } from "../format";
+import { useDebounced, useSequence } from "../hooks";
 import { mergeKnown, usePageRef, usePageState, type CaseFile } from "../state/pageState";
 import {
-  HYDRO_FEATURED, INITIAL, LOADING_BASES, asOrder, autoTrxn, buildFilling, buildRequest, buildTemperature, defaultDose,
-  downloadBlob, feedRateMlMin, fillingRows, fillingTiles, flowRegime, flowRegimeNp, fromG100, heatBalanceTone, isDamkohler, kineticModel, loadingUnit,
+  HYDRO_FEATURED, INITIAL, LOADING_BASES, asOrder, assessmentVerdict, autoTrxn, buildFilling, buildRequest, buildTemperature, defaultDose,
+  downloadBlob, feedRateMlMin, fillingRows, fillingTiles, flowRegime, flowRegimeNp, fromG100, heatBalanceTone, isDamkohler, jacketDataMissing,
+  kineticModel, loadingUnit,
   settlingTone, sliderStep, solidsVolPct, solveMessage, solveTiles, suspensionTone, switchBasis, temperatureTiles, toG100,
   transferTone, type FillingRequest, type FillingResult, type Inputs, type LoadingBasis, type PointRequest, type SolveResult,
   type TemperatureRequest, type TemperatureResult,
@@ -70,7 +72,7 @@ const splitStatus = (s: string): [string, string] => {
 
 const valueOf = (rows: Row[], parameter: string) => rows.find((r) => r.Parameter === parameter)?.Value ?? "—";
 
-/** Parameter/Value/Units rows as tiles, colouring the row named ``statusRow`` with ``tone``. */
+/** Parameter/Value/Units rows as cells, colouring the row named ``statusRow`` with ``tone``. */
 function toned(rows: Row[], statusRow: string, tone: (v: string) => Stat["tone"]): Stat[] {
   return statsFromRows(rows).map((s, i) =>
     rows[i].Parameter === statusRow
@@ -79,7 +81,145 @@ function toned(rows: Row[], statusRow: string, tone: (v: string) => Stat["tone"]
   );
 }
 
-function AssessmentInsights({ t, solids, stale }: { t: Tables; solids: boolean; stale: boolean }) {
+/** Results-sheet abbreviations; the full parameter name is kept as the cell tooltip. */
+const ABBREV: Record<string, string> = {
+  "Reynolds number": "Re",
+  "Flow regime (Re 10 / 10⁴)": "Regime (Re)",
+  "Flow regime (Np-based)": "Regime (Np)",
+  Power: "P",
+  "Impellers in power draw": "Impellers",
+  "Power per volume": "P/V",
+  "Energy dissipation rate ε̄": "ε̄",
+  "Tip speed": "v_tip",
+  "Blend time (95%)": "t_95",
+  "Micromixing time t_E": "t_E",
+  "Kolmogorov length η": "η",
+  "Circulation time": "t_c",
+  "Average shear rate": "γ̇ (avg)",
+  "Maximum shear rate": "γ̇ (max)",
+  Torque: "τ",
+  "Froude number": "Fr",
+  "Free-surface kLa (Lamont–Scott)": "kLa_surface",
+  "Upper impeller submergence H_sub": "H_sub",
+  "Upper impeller diameter D": "D_upper",
+  "N_min drawdown": "N_min",
+  "Operating speed N": "N",
+  "Drawdown state": "Drawdown",
+  "Drawdown kLa (Dynochem, power only) A·ε^b": "kLa_dd (P)",
+  "Drawdown kLa (Dynochem, power + submergence) C·ε^d·(H/D)^e": "kLa_dd (P, H/D)",
+  "Drawdown mass-transfer rate kLa_c·V_L·C*": "Rate",
+  "Gas required N_mol = V_L·C*": "N_mol",
+  "Time for mass transfer t_mt": "t_mt",
+  "Minimum gas supply Q_g,min": "Q_{g,min}",
+  "N_js (Zwietering)": "N_js (Zw)",
+  "N/N_js criterion": "N/N_js",
+  "Settling velocity v_t": "v_t",
+  "Settling class": "Settling",
+  "Suspension state": "Suspension",
+  "Solid-liquid k_SL": "k_SL",
+  "Solid-liquid kLa_SL": "kLa_SL",
+  "Heat generation Q_gen": "Q_gen",
+  "Feed sensible heat Q_feed": "Q_feed",
+  "Net heat load Q_gen + Q_feed": "Q_load",
+  "Coolant (HTF)": "HTF",
+  "Jacket-side h_o": "h_o",
+  "Overall U": "U",
+  "Jacket area A": "A",
+  "Overall UA": "UA",
+  "Specific sUA (UA / working volume)": "sUA",
+  "Cooling capacity Q_cool": "Q_cool",
+};
+
+/** Short label for a results cell: the ABBREV entry, else the name with "Zwietering" shortened. */
+function abbreviate(label: string): string {
+  return ABBREV[label] ?? label.replace("Zwietering", "Zw");
+}
+
+/** "Gas-liquid (free surface, Lamont–Scott)" -> "G–L (free surface)". */
+function shortPath(path: string): string {
+  return path
+    .replace(/^Gas-liquid/, "G–L")
+    .replace(/^Solid-liquid/, "S–L")
+    .replace(/, (Lamont–Scott|Dynochem|van 't Riet)\)$/, ")");
+}
+
+/** Table rows with a Symbol column (the results-sheet abbreviation) after the name column ``key``. */
+function withSymbols(rows: Row[], key = "Parameter", short: (name: string) => string = abbreviate): Row[] {
+  return rows.map(({ [key]: name, ...rest }) => ({ [key]: name, Symbol: short(String(name ?? "")), ...rest }));
+}
+
+type SheetItem = Stat & { title?: string };
+
+interface SheetGroup {
+  title: string;
+  items: SheetItem[];
+  note?: ReactNode;
+}
+
+/** Results grouped by category in the Vessels spec-sheet style: label over value, several cells per row. */
+function ResultSheet({ groups }: { groups: SheetGroup[] }) {
+  // Abbreviation -> full name of every abbreviated label shown, for the legend.
+  const legend = [
+    ...new Map(
+      groups
+        .flatMap((g) => g.items)
+        .map((s): [string, string] => {
+          const full = typeof s.label === "string" ? s.label : "";
+          return [full ? abbreviate(full) : "", s.title ?? full];
+        })
+        .filter(([short, full]) => short && short !== full),
+    ),
+  ];
+  return (
+    <section className="spec-panel result-sheet" aria-label="Assessment results">
+      {groups.map((g) => (
+        <section key={g.title} className="spec-group">
+          <h4>{g.title}</h4>
+          <div className="spec-body">
+            {g.items.length > 0 && (
+              <dl>
+                {g.items.map((s, i) => {
+                  const full = typeof s.label === "string" ? s.label : "";
+                  const short = full ? abbreviate(full) : s.label;
+                  return (
+                    <div
+                      key={i}
+                      className={s.wide ? "wide" : undefined}
+                      title={s.title ?? (short !== full ? full : undefined)}
+                    >
+                      <dt>{symNode(short)}</dt>
+                      <dd className={s.tone && s.tone !== "info" ? `tone-${s.tone}` : undefined}>
+                        {symNode(tidyNumber(s.value))}
+                        {s.unit && s.unit !== "–" && <span className="spec-unit"> {s.unit}</span>}
+                      </dd>
+                      {s.hint && <dd className="spec-hint">{symNode(s.hint)}</dd>}
+                    </div>
+                  );
+                })}
+              </dl>
+            )}
+            {g.note}
+          </div>
+        </section>
+      ))}
+      {legend.length > 0 && (
+        <details className="sheet-legend">
+          <summary>Symbols used in this table</summary>
+          <dl>
+            {legend.map(([short, full]) => (
+              <div key={short}>
+                <dt>{symNode(short)}</dt>
+                <dd>{symNode(full)}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </section>
+  );
+}
+
+function AssessmentInsights({ t, solids, gas, stale }: { t: Tables; solids: boolean; gas: boolean; stale: boolean }) {
   const hydro = statsFromRows(t.hydro);
   const featured = HYDRO_FEATURED.map((n) => hydro.find((s) => s.label === n)).filter((s): s is Stat => !!s);
   const rest = hydro.filter((s) => !featured.includes(s));
@@ -90,154 +230,148 @@ function AssessmentInsights({ t, solids, stale }: { t: Tables; solids: boolean; 
     flowRegimeNp(t.point.Re, t.point.Np),
   );
   const reaction = t.damkohler.length > 0;
-  const suspension = solids ? String(valueOf(t.solids, "Suspension state")) : "";
-  const njsRow = t.solids.find((r) => String(r.Parameter).startsWith("N_js (design"));
-  const balance = String(valueOf(t.heat, "Balance"));
-  return (
-    <div className="va-results">
-      <h3>Sensitivity at a glance</h3>
-      <InsightGrid>
-        {t.damkohler.map((r, i) => {
-          const regime = String(r.Regime ?? "");
-          return (
-            <InsightCard key={i} tone={toneOf(regime)} title={stripParen(String(r.Type))} status={stripIcon(regime)}>
-              <div className="kpi-change">
-                {sym(String(r["Damköhler"]))} = {String(r.Value)}
-              </div>
-            </InsightCard>
-          );
-        })}
-        {solids && (
-          <InsightCard tone={suspensionTone(suspension)} title="Solids suspension" status={splitStatus(suspension)[0]}>
-            <div className="kpi-change">
-              {sym("N/N_js")} = {String(valueOf(t.solids, "N / N_js"))}
-            </div>
-            {splitStatus(suspension)[1] && <p className="tile-reason">{sym(splitStatus(suspension)[1])}</p>}
-            <dl className="tile-facts">
-              {njsRow && (
-                <>
-                  <dt>{sym("N_js")}</dt>
-                  <dd>
-                    {formatG(Number(njsRow.Value), 3)} RPM ({String(njsRow.Parameter).replace(/^N_js \(design, (.*)\)$/, "$1")})
-                  </dd>
-                </>
-              )}
-              <dt>{sym("v_t")}</dt>
-              <dd>
-                {String(valueOf(t.solids, "Settling velocity v_t"))} mm/s ({stripParen(String(valueOf(t.solids, "Settling class"))).toLowerCase()})
-              </dd>
-            </dl>
-          </InsightCard>
-        )}
-        {t.heat.length > 0 && (
-          <InsightCard tone={heatBalanceTone(balance)} title="Heat balance" status={splitStatus(balance)[0]}>
-            {t.point.Q_gen_over_Q_cool_pct != null && (
-              <div className="kpi-change">{formatG(t.point.Q_gen_over_Q_cool_pct, 3)}% of cooling</div>
-            )}
-          </InsightCard>
-        )}
-      </InsightGrid>
-      {reaction ? (
-        <p className="muted da-legend">
-          Da &lt; 0.1 mixing-insensitive · 0.1–1 transitional · &gt; 1 mixing-limited.
-        </p>
+  const groups: SheetGroup[] = [
+    {
+      title: "Mixing sensitivity",
+      items: t.damkohler.map((r) => {
+        const regime = String(r.Regime ?? "");
+        return {
+          label: String(r["Damköhler"]),
+          title: String(r.Type),
+          value: String(r.Value),
+          tone: toneOf(regime),
+          hint: stripIcon(regime),
+        };
+      }),
+      note: reaction ? (
+        <>
+          <p className="muted">Da &lt; 0.1 mixing-insensitive · 0.1–1 transitional · &gt; 1 mixing-limited.</p>
+          <TableDetails rows={t.damkohler} csvName="vessel_assessment_damkohler.csv" stale={stale} />
+        </>
       ) : (
         <p className="muted">No reaction selected — Damköhler numbers do not apply (hydrodynamic assessment).</p>
-      )}
-      {reaction && <TableDetails rows={t.damkohler} csvName="vessel_assessment_damkohler.csv" stale={stale} />}
-
-      <h3>Hydrodynamics</h3>
-      <StatGrid stats={featured} />
-      <StatGrid size="sm" stats={rest} />
-      {t.applicability && (
-        <details>
-          <summary>Correlation applicability</summary>
-          {md(t.applicability)}
-        </details>
-      )}
-      <TableDetails rows={t.hydro} csvName="vessel_assessment_hydrodynamics.csv" stale={stale} />
-
-      {t.mass_transfer.length > 0 && (
+      ),
+    },
+    {
+      title: "Hydrodynamics",
+      items: [...featured, ...rest],
+      note: (
         <>
-          <h3>Mass-transfer capacity vs reaction demand</h3>
+          {t.applicability && (
+            <details>
+              <summary>Correlation applicability</summary>
+              {md(t.applicability)}
+            </details>
+          )}
+          <TableDetails rows={withSymbols(t.hydro)} csvName="vessel_assessment_hydrodynamics.csv" stale={stale} />
+        </>
+      ),
+    },
+  ];
+  if (t.mass_transfer.length > 0)
+    groups.push({
+      title: "Mass transfer vs reaction demand",
+      items: t.mass_transfer.map((r) => {
+        const screening = String(r.Screening ?? "");
+        return {
+          label: shortPath(String(r["Transfer path"])),
+          title: String(r["Transfer path"]),
+          value: `${String(r["Capacity / demand"])}×`,
+          tone: transferTone(screening),
+          hint: `${screening} · kLa ${String(r["kLa (1/s)"])} 1/s vs 1/t_rxn ${String(r["Demand 1/t_rxn (1/s)"])} 1/s`,
+          wide: true,
+        };
+      }),
+      note: (
+        <>
           <p className="muted">
             Rough screen: kLa / (1/t<sub>rxn</sub>). Confirm with solubility and driving-force data.
           </p>
-          <InsightGrid>
-            {t.mass_transfer.map((r, i) => {
-              const screening = String(r.Screening ?? "");
-              return (
-                <InsightCard key={i} tone={transferTone(screening)} title={String(r["Transfer path"])} status={screening}>
-                  <div className="kpi-change">{String(r["Capacity / demand"])}×</div>
-                  <div className="muted">
-                    {sym(`kLa ${String(r["kLa (1/s)"])} 1/s vs 1/t_rxn ${String(r["Demand 1/t_rxn (1/s)"])} 1/s`)}
-                  </div>
-                </InsightCard>
-              );
-            })}
-          </InsightGrid>
-          <TableDetails rows={t.mass_transfer} csvName="vessel_assessment_mass_transfer.csv" stale={stale} />
+          <TableDetails rows={withSymbols(t.mass_transfer, "Transfer path", shortPath)} csvName="vessel_assessment_mass_transfer.csv" stale={stale} />
         </>
-      )}
-
-      {(t.gas ?? []).length > 0 && (
+      ),
+    });
+  if ((t.gas ?? []).length > 0)
+    groups.push({
+      title: "Headspace gas drawdown",
+      items: statsFromRows(t.gas ?? []).map((s) =>
+        s.label === "Drawdown state"
+          ? { ...s, wide: true, tone: String(s.value).startsWith("Drawing") ? "ok" : "caution" }
+          : s,
+      ),
+      note: (
         <>
-          <h3>Headspace gas drawdown (Dynochem)</h3>
           <p className="muted">
-            No gas is drawn down below N<sub>min</sub> = (Fr·g·H<sub>sub</sub>/D²)<sup>0.5</sup>. The drawdown kLa is
-            separate from the free-surface kLa (Lamont–Scott) in the hydrodynamics table. Estimates only — measure
+            Dynochem: no gas is drawn down below N<sub>min</sub> = (Fr·g·H<sub>sub</sub>/D²)<sup>0.5</sup>. The drawdown
+            kLa is separate from the free-surface kLa (Lamont–Scott) under Hydrodynamics. Estimates only — measure
             N<sub>min</sub> and kLa in the vessel where possible.
           </p>
-          <StatGrid
-            size="sm"
-            stats={statsFromRows(t.gas ?? []).map((s) =>
-              s.label === "Drawdown state"
-                ? { ...s, wide: true, tone: String(s.value).startsWith("Drawing") ? "ok" : "caution" }
-                : s,
-            )}
-          />
-          <TableDetails rows={t.gas ?? []} csvName="vessel_assessment_gas_drawdown.csv" stale={stale} />
+          <TableDetails rows={withSymbols(t.gas ?? [])} csvName="vessel_assessment_gas_drawdown.csv" stale={stale} />
         </>
-      )}
-
-      {solids && (
+      ),
+    });
+  if (solids)
+    groups.push({
+      title: "Solids suspension & dissolution",
+      items: statsFromRows(t.solids).map((s) => {
+        if (s.label === "Suspension state" || s.label === "N/N_js criterion") {
+          const [head, detail] = splitStatus(String(s.value));
+          return { ...s, value: head, hint: detail || undefined, tone: suspensionTone(String(s.value)), wide: true };
+        }
+        if (s.label === "Settling class") return { ...s, tone: settlingTone(String(s.value)), wide: true };
+        if (s.label === "N / N_js" || String(s.label).startsWith("N_js (design"))
+          return { ...s, tone: suspensionTone(String(valueOf(t.solids, "N/N_js criterion"))) };
+        return s;
+      }),
+      note: (
         <>
-          <h3>Solids suspension and dissolution</h3>
           <p className="muted">
             N_js is the higher of the Zwietering and GMB predictions. N ≥ N_js decides first; below N_js the settling
             velocity is weighed: slow-settling solids (v_t &lt; 3 mm/s) suspend more easily than the correlations predict, and
             below 0.5 mm/s poor suspension is unlikely to limit (a settled bed still needs a minimum speed to lift off).
           </p>
-          <StatGrid
-            size="sm"
-            stats={statsFromRows(t.solids).map((s) => {
-              if (s.label === "Suspension state" || s.label === "N/N_js criterion") {
-                const [head, detail] = splitStatus(String(s.value));
-                return { ...s, value: head, hint: detail || undefined, tone: suspensionTone(String(s.value)), wide: true };
-              }
-              if (s.label === "Settling class") return { ...s, tone: settlingTone(String(s.value)), wide: true };
-              if (s.label === "N / N_js" || String(s.label).startsWith("N_js (design"))
-                return { ...s, tone: suspensionTone(String(valueOf(t.solids, "N/N_js criterion"))) };
-              return s;
-            })}
-          />
-          <TableDetails rows={t.solids} csvName="vessel_assessment_solids.csv" stale={stale} />
+          <TableDetails rows={withSymbols(t.solids)} csvName="vessel_assessment_solids.csv" stale={stale} />
         </>
-      )}
-
-      <h3>Heat balance</h3>
-      {t.heat.length > 0 ? (
+      ),
+    });
+  groups.push({
+    title: "Heat balance",
+    items: t.heat.length > 0 ? toned(t.heat, "Balance", heatBalanceTone) : [],
+    note:
+      t.heat.length > 0 ? (
         <>
-          <StatGrid size="sm" stats={toned(t.heat, "Balance", heatBalanceTone)} />
-          <TableDetails rows={t.heat} csvName="vessel_assessment_heat_balance.csv" stale={stale} />
+          {t.point.jacket_data_missing && (
+            <p className="stale-note">
+              ⚠️ U, the cooling capacity and the temperature profile are not calculated: enter the{" "}
+              {t.point.jacket_data_missing} under <em>Vessel geometry and wall</em> in section 1. Nothing is assumed in its
+              place.
+            </p>
+          )}
+          <TableDetails rows={withSymbols(t.heat)} csvName="vessel_assessment_heat_balance.csv" stale={stale} />
         </>
       ) : (
         <p className="muted">
           No heat load. Enter ΔH<sub>rxn</sub> (Section 4) or a dosing temperature different from the process temperature
           (Section 3).
         </p>
-      )}
-    </div>
+      ),
+  });
+  const verdict = assessmentVerdict(t, { solids, gas });
+  return (
+    <>
+      <VerdictBanner tone={verdict.tone} eyebrow="At this operating point" title={verdict.title}>
+        {verdict.findings.length > 0 && (
+          <ul className="verdict-findings">
+            {verdict.findings.map((f) => (
+              <li key={f.label}>
+                <Pill tone={f.tone}>{f.label}</Pill> {symNode(f.status)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </VerdictBanner>
+      <ResultSheet groups={groups} />
+    </>
   );
 }
 
@@ -288,9 +422,7 @@ function TemperatureProfile({ temp, stale }: { temp: Temperature; stale: boolean
       <p className="muted">
         <em>No-cooling end temperature</em>: the final temperature if the jacket removed no heat.
       </p>
-      {stale && (
-        <p className="stale-note">⚠️ Inputs changed since the simulation — click <em>Compute Assessment</em> to refresh.</p>
-      )}
+      {stale && <p className="stale-note">⚠️ Inputs changed since the simulation — updating…</p>}
       <StatGrid size="sm" stats={temperatureTiles(r)} />
       <Chart figure={temp.figures.temperature} />
     </Card>
@@ -305,9 +437,7 @@ function FillingDynamics({ filling, stale }: { filling: Filling; stale: boolean 
         Parameters at {filling.request.n_steps} steps as the vessel fills at constant speed (liquid = blend of the initial and
         dosed fluids).
       </p>
-      {stale && (
-        <p className="stale-note">⚠️ Inputs changed since the simulation — click <em>Compute Assessment</em> to refresh.</p>
-      )}
+      {stale && <p className="stale-note">⚠️ Inputs changed since the simulation — updating…</p>}
       {md(filling.caption)}
       <StatGrid size="sm" stats={fillingTiles(filling.result)} />
       {FILLING_GROUPS.filter(([g]) => filling.figures[g]).map(([g, title]) => (
@@ -347,8 +477,34 @@ export function VesselAssessment() {
     staleTime: Infinity,
   });
   const htmList = Object.keys(htOptions.data?.media ?? {});
+  const wallMaterials = Object.keys(htOptions.data?.wall_materials ?? {});
+  const liningMaterials = Object.keys(htOptions.data?.linings ?? {});
+  const typicalLining = htOptions.data?.linings[inputs.liningMaterial]?.[1];
+  const liningHint = typicalLining ? `typically ${typicalLining} mm` : undefined;
+  // U is only needed when there is heat to remove (reaction heat, or a feed at another temperature).
+  const jacketNeeded =
+    (inputs.reactionSource !== "none" && Number(inputs.dH) !== 0) || (inputs.fed && inputs.feedT !== inputs.T);
+  const jacketMissing = jacketDataMissing(inputs);
+  const geometryIncomplete =
+    !!inputs.reactor &&
+    (inputs.dTank.trim() === "" || inputs.dImp.trim() === "" || (jacketNeeded && jacketMissing.length > 0));
+  // Opens itself when something is missing and then stays open while the user completes it
+  // (closing only on the user's toggle, or for the next vessel if that one is complete).
+  const [geometryOpen, setGeometryOpen] = useState(false);
   useEffect(() => {
-    if (htmList.length && !inputs.htm) set({ htm: htmList.includes("Water") ? "Water" : htmList[0] });
+    if (geometryIncomplete) setGeometryOpen(true);
+  }, [geometryIncomplete]);
+  useEffect(() => {
+    setGeometryOpen(geometryIncomplete);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inputs.reactor]);
+  // Default the coolant once only: "" is also the "Typical jacket" choice, which must survive
+  // leaving and returning to the page.
+  const htmDefaulted = usePageRef("htmDefaulted", false);
+  useEffect(() => {
+    if (!htmList.length || htmDefaulted.current) return;
+    htmDefaulted.current = true;
+    if (!inputs.htm) set({ htm: htmList.includes("Water") ? "Water" : htmList[0] });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [htOptions.data]);
   const labelOf = useMemo(
@@ -365,21 +521,41 @@ export function VesselAssessment() {
         : []) ?? [];
 
   // --- loaders (each mirrors a Taipy on_change handler) -----------------------
-  async function loadVessel(name: string, keepInputs = false) {
+  const begin = useSequence();
+  // ``imported`` (a case file's inputs) is applied in the same update as the vessel's ranges:
+  // the knob / fader clamp to the range on screen, so applying it earlier would clamp the
+  // imported speed and volume to the previously selected vessel.
+  // ``recordWall``: take the jacket wall data from the vessel record (a case file saved before
+  // the wall inputs existed has none).
+  async function loadVessel(name: string, keepInputs = false, imported?: Inputs, recordWall = false) {
+    const latest = begin("vessel");
     const d = unwrap(await api.GET("/api/v1/assessment/vessel-defaults/{name}", { params: { path: { name } } }));
+    if (!latest()) return;
     const sources = d.corr_sources.length ? d.corr_sources : [LITERATURE];
+    const wall = {
+      wallMaterial: d.wall_material,
+      wallThickness: d.wall_thickness_mm == null ? "" : String(d.wall_thickness_mm),
+      lined: d.lined,
+      liningMaterial: d.lining_material,
+      liningThickness: d.lining_thickness_mm == null ? "" : String(d.lining_thickness_mm),
+    };
     if (keepInputs)
-      setInputs((i) => ({ ...i, corr: sources.some((s) => s.code === i.corr) ? i.corr : sources[0].code }));
+      setInputs((current) => {
+        const i = imported ?? current;
+        return { ...i, ...(recordWall ? wall : {}), corr: sources.some((s) => s.code === i.corr) ? i.corr : sources[0].code };
+      });
     else
       setInputs((i) => ({
         ...i,
         reactor: name,
-        dTank: String(d.D_tank_m),
-        dImp: String(d.D_imp_m),
+        // Blank (never a default) when the vessel record has no value: the user is prompted.
+        dTank: d.D_tank_m == null ? "" : String(d.D_tank_m),
+        dImp: d.D_imp_m == null ? "" : String(d.D_imp_m),
         N: String(d.N_rpm),
         V: String(d.V_L),
         Np: String(d.Np),
         Nq: String(d.Nq),
+        ...wall,
         dosingAmount: String(defaultDose(d.V_L, d.V_L_range[1])),
         corr: sources.some((s) => s.code === i.corr) ? i.corr : sources[0].code,
       }));
@@ -409,12 +585,16 @@ export function VesselAssessment() {
   }
 
   async function loadFluid(name: string) {
-    applyFluid(await fluidProps(name, inputs.T, inputs.P));
+    const latest = begin("fluid");
+    const f = await fluidProps(name, inputs.T, inputs.P);
+    if (latest()) applyFluid(f);
   }
 
   async function loadReaction(name: string, switchFluid: boolean) {
     if (!name) return;
+    const latest = begin("reaction");
     const r = unwrap(await api.GET("/api/v1/reactions/{name}", { params: { path: { name } } })) as Row;
+    if (!latest()) return;
     const order = asOrder(r.order);
     const k = num(r.k_value, num(inputs.k, 0.01));
     const c0 = num(r.C0_mol_L, num(inputs.c0, 0.1));
@@ -433,14 +613,17 @@ export function VesselAssessment() {
     });
     const solvent = String(r.solvent ?? "").trim();
     if (switchFluid && solvent) {
+      const latestFluid = begin("fluid");
       const f = await fluidProps(solvent, inputs.T, inputs.P);
-      if (f.found) applyFluid(f);
+      if (f.found && latestFluid()) applyFluid(f);
     }
   }
 
   async function loadParticle(name: string) {
     if (!name) return;
+    const latest = begin("particle");
     const p = unwrap(await api.GET("/api/v1/particles/{name}", { params: { path: { name } } })) as Row;
+    if (!latest()) return;
     setInputs((i) => ({
       ...i,
       particle: name,
@@ -455,8 +638,14 @@ export function VesselAssessment() {
   async function importCase(file: CaseFile) {
     const next = mergeKnown(INITIAL, file.inputs);
     fluidTp.current = `${next.T}|${next.P}`;
-    setInputs(next);
-    if (next.reactor) await loadVessel(next.reactor, true);
+    if (next.reactor) {
+      try {
+        await loadVessel(next.reactor, true, next, !("wallMaterial" in file.inputs));
+      } catch (e) {
+        setInputs(next);
+        throw e;
+      }
+    } else setInputs(next);
     if (next.reactionSource !== "none" && next.reaction) {
       const r = unwrap(await api.GET("/api/v1/reactions/{name}", { params: { path: { name: next.reaction } } })) as Row;
       setRxnInfo({
@@ -501,6 +690,17 @@ export function VesselAssessment() {
     },
     enabled: !!inputs.reactor,
   });
+  // Liquid level is drawn client-side from the capacity curve, so one drawing per vessel suffices.
+  const drawing = useQuery({
+    queryKey: ["vessel-drawing", inputs.reactor, null, null],
+    queryFn: async () =>
+      unwrap(
+        await api.GET("/api/v1/media/vessels/{name}/drawing", { params: { path: { name: inputs.reactor } } }),
+      ) as unknown as Drawing,
+    enabled: !!inputs.reactor,
+  });
+  const fillValue = Number(inputs.V);
+  const fillL = inputs.V.trim() !== "" && Number.isFinite(fillValue) && fillValue >= 0 ? fillValue : null;
 
   // --- compute ------------------------------------------------------------
   const built = useMemo(() => buildRequest(inputs), [inputs]);
@@ -525,7 +725,7 @@ export function VesselAssessment() {
     temperature: Temperature | null;
   } | null>("last", null);
   const stale = !!last && currentKey !== last.key;
-  const computeBtn = useRef<HTMLButtonElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const corrLabel = (code: string) => corrSources.find((c) => c.code === code)?.label ?? code;
 
   const compute = useMutation({
@@ -567,43 +767,78 @@ export function VesselAssessment() {
     },
   });
 
-  function onCompute() {
-    if ("error" in built) {
-      setNotice({ kind: "error", text: built.error });
+  // Results follow the inputs: recompute once they settle; responses for superseded inputs are dropped.
+  const inputError = "error" in built ? built.error : "error" in builtFilling ? builtFilling.error : null;
+  const settledKey = useDebounced(currentKey, 500);
+  const requested = useRef<string | null>(null);
+  const [computeError, setComputeError] = usePageState<string | null>("computeError", null);
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    requested.current = null;
+    setAttempt((n) => n + 1);
+  };
+  useEffect(() => {
+    if (!settledKey || settledKey !== currentKey || settledKey === requested.current) return;
+    if (settledKey === last?.key) {
+      requested.current = settledKey;
+      setComputeError(null);
       return;
     }
-    if ("error" in builtFilling) {
-      setNotice({ kind: "error", text: builtFilling.error });
-      return;
-    }
+    if (!("request" in built) || !("filling" in builtFilling)) return;
+    const key = settledKey;
     const request = built.request;
     const filling = builtFilling.filling;
     const temperature = builtTemperature;
-    void run(
-      compute.mutateAsync({ request, filling, temperature }),
-      filling ? "Assessment and filling simulation computed." : "Assessment computed.",
-    )
-      .then((res) =>
+    const reaction = rxnOn ? inputs.reaction : "No reaction";
+    requested.current = key;
+    setComputeError(null);
+    compute
+      .mutateAsync({ request, filling, temperature })
+      .then((res) => {
+        if (requested.current !== key) return;
+        setComputeError(null);
         setLast({
-          key: JSON.stringify({ point: request, filling, temperature }),
+          key,
           request,
-          reaction: rxnOn ? inputs.reaction : "No reaction",
+          reaction,
           tables: res.tables,
           filling: res.filling,
           temperature: res.temperature,
-        }),
-      )
-      .catch(() => undefined);
-  }
+        });
+      })
+      .catch((e: Error) => {
+        if (requested.current === key) setComputeError(e.message);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settledKey, currentKey, attempt]);
+  const updating = stale && !inputError && !computeError;
 
-  const status = last
-    ? `Computed at ${last.request.N_rpm.toFixed(0)} RPM, ${formatG(last.request.V_L, 3)} L (${corrLabel(
-        last.request.corr_source ?? "Literature",
-      )}) — Re = ${Math.round(last.tables.point.Re ?? 0).toLocaleString("en-US")}, P/V = ${formatG(
-        last.tables.point.P_V_W_L ?? 0,
-        3,
-      )} W/L.`
-    : "Set inputs and click Compute Assessment.";
+  const feedLocationLabel = (code: string) =>
+    (enums.FeedLocation ?? []).find((o) => o.code === code)?.label.toLowerCase() ?? code;
+  // What the results on screen were computed for (the request, not the inputs being edited).
+  const operatingPoint: [string, string][] = last
+    ? [
+        ["Vessel", last.request.reactor],
+        ["Stir speed", `${formatG(last.request.N_rpm, 4)} RPM`],
+        ["Fill volume", `${formatG(last.request.V_L, 3)} L`],
+        [
+          "Fluid",
+          `${last.request.fluid?.name ?? "Water"} at ${formatG(last.request.fluid?.T_C ?? 25, 4)} °C, ` +
+            `${formatG(last.request.fluid?.P_atm ?? 1, 3)} atm`,
+        ],
+        ["Reaction", last.request.reaction ? last.reaction || "custom kinetics" : "none"],
+        [
+          "Phases",
+          [
+            "liquid",
+            ...(last.request.gas?.present ? [(last.request.gas.v_s_m_s ?? 0) > 0 ? "sparged gas" : "headspace gas"] : []),
+            ...(last.request.solids ? ["solids"] : []),
+          ].join(" + "),
+        ],
+        ...(last.request.feed ? ([["Dosing", `fed-batch, feed: ${feedLocationLabel(last.request.feed.location ?? "bulk")}`]] as [string, string][]) : []),
+        ["Correlations", corrLabel(last.request.corr_source ?? "Literature")],
+      ]
+    : [];
 
   // --- envelope and surfaces ------------------------------------------------
   const [envParams, setEnvParams] = usePageState<string[] | null>("envParams", null);
@@ -639,7 +874,11 @@ export function VesselAssessment() {
 
   function onSurfaces() {
     if (!last || stale) {
-      setNotice({ kind: "error", text: "Compute the assessment before generating 3D surfaces." });
+      const text =
+        inputError || computeError
+          ? "Fix the inputs so the assessment can be computed before generating 3D surfaces."
+          : "Wait for the assessment to finish updating before generating 3D surfaces.";
+      setNotice({ kind: "error", text });
       return;
     }
     void run(surfaces.mutateAsync({ request: last.request, params: envSelected }), "3D response surfaces generated.")
@@ -674,7 +913,11 @@ export function VesselAssessment() {
     kind: string;
     applied: boolean;
     fixed: { N_rpm: number; V_L: number };
+    /** The operating point the solution was computed for. */
+    basis?: string;
   } | null>("solved", null);
+  const solvedStale =
+    !!solved && !solved.applied && !!solved.basis && "request" in built && solved.basis !== JSON.stringify(built.request);
   const solve = useMutation({
     mutationFn: async (vars: { request: PointRequest; parameter: string; target: number; solve_for: "N_rpm" | "V_L" }) =>
       unwrap(
@@ -703,7 +946,13 @@ export function VesselAssessment() {
           V_L: request.V_L,
           corrLabel: corrLabel(request.corr_source ?? "Literature"),
         });
-        setSolved({ res, ...msg, applied: false, fixed: { N_rpm: request.N_rpm, V_L: request.V_L } });
+        setSolved({
+          res,
+          ...msg,
+          applied: false,
+          fixed: { N_rpm: request.N_rpm, V_L: request.V_L },
+          basis: JSON.stringify(request),
+        });
         setNotice({
           kind: msg.kind,
           text:
@@ -723,9 +972,8 @@ export function VesselAssessment() {
     if (solved.res.solve_for === "N_rpm") set({ N: String(Math.round(best * 10) / 10) });
     else set({ V: String(Math.round(best * 1e4) / 1e4) });
     setSolved({ ...solved, applied: true });
-    setNotice({ kind: "info", text: "Solution applied to the operating inputs." });
-    computeBtn.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-    computeBtn.current?.focus({ preventScroll: true });
+    setNotice({ kind: "info", text: "Solution applied — results updated for the new operating point." });
+    resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const t = last?.tables;
@@ -743,7 +991,6 @@ export function VesselAssessment() {
         onImport={importCase}
         onMessage={setNotice}
       />
-      <p>{status}</p>
       {options.isError && <ErrorNote error={options.error} />}
 
       <Card title="1. Vessel">
@@ -791,29 +1038,99 @@ export function VesselAssessment() {
                 onChange={(htm) => set({ htm })}
               />
             </InstrumentPanel>
-            <details>
-              <summary>Advanced: vessel geometry overrides</summary>
+            <details open={geometryOpen} onToggle={(e) => setGeometryOpen(e.currentTarget.open)}>
+              <summary>Vessel geometry and wall{geometryIncomplete ? " — needs your input" : ""}</summary>
+              <p className="muted">
+                Filled from the vessel record. Nothing is assumed for a blank entry: enter it here, or complete the vessel
+                in the <PageLink pageKey="Vessel_Database" /> database.
+              </p>
               <PropertyTable
                 groups={[
                   {
                     title: "Geometry",
                     rows: [
-                      { label: "Tank diameter D_tank", unit: "m", value: inputs.dTank, onChange: (dTank) => set({ dTank }) },
-                      { label: "Impeller diameter D_imp", unit: "m", value: inputs.dImp, onChange: (dImp) => set({ dImp }) },
-                      { label: "Power number Np", unit: "–", value: inputs.Np, onChange: (Np) => set({ Np }) },
-                      { label: "Flow number Nq", unit: "–", value: inputs.Nq, onChange: (Nq) => set({ Nq }) },
+                      {
+                        label: "Tank diameter D_tank", unit: "m", value: inputs.dTank, positive: true,
+                        error: inputs.dTank.trim() === "" ? "Not recorded for this vessel — enter it" : undefined,
+                        onChange: (dTank) => set({ dTank }),
+                      },
+                      {
+                        label: "Impeller diameter D_imp", unit: "m", value: inputs.dImp, positive: true,
+                        error: inputs.dImp.trim() === "" ? "Not recorded for this vessel — enter it" : undefined,
+                        onChange: (dImp) => set({ dImp }),
+                      },
+                      { label: "Power number Np", unit: "–", value: inputs.Np, positive: true, onChange: (Np) => set({ Np }) },
+                      { label: "Flow number Nq", unit: "–", value: inputs.Nq, positive: true, onChange: (Nq) => set({ Nq }) },
+                    ],
+                  },
+                  {
+                    title: "Jacket wall (needed for U)",
+                    rows: [
+                      {
+                        label: "Wall material",
+                        value: inputs.wallMaterial,
+                        options: [{ code: "", label: "— not recorded —" }, ...wallMaterials.map((m) => ({ code: m, label: m }))],
+                        error: jacketNeeded && !inputs.wallMaterial ? "Select the wall material to calculate U" : undefined,
+                        onChange: (wallMaterial) => set({ wallMaterial }),
+                      },
+                      {
+                        label: "Wall thickness", unit: "mm", value: inputs.wallThickness, positive: true, optional: true,
+                        error:
+                          jacketNeeded && inputs.wallThickness.trim() === "" ? "Enter the wall thickness to calculate U" : undefined,
+                        onChange: (wallThickness) => set({ wallThickness }),
+                      },
+                      {
+                        label: "Lined vessel",
+                        value: inputs.lined ? "yes" : "no",
+                        options: [{ code: "no", label: "No" }, { code: "yes", label: "Yes" }],
+                        onChange: (v) => set({ lined: v === "yes" }),
+                      },
+                      {
+                        label: "Lining material",
+                        value: inputs.liningMaterial,
+                        hidden: !inputs.lined,
+                        options: [{ code: "", label: "— not recorded —" }, ...liningMaterials.map((m) => ({ code: m, label: m }))],
+                        error: jacketNeeded && !inputs.liningMaterial ? "Select the lining material to calculate U" : undefined,
+                        onChange: (liningMaterial) => set({ liningMaterial }),
+                      },
+                      {
+                        label: "Lining thickness", unit: "mm", value: inputs.liningThickness, positive: true, optional: true,
+                        hidden: !inputs.lined,
+                        placeholder: liningHint,
+                        error:
+                          jacketNeeded && inputs.liningThickness.trim() === ""
+                            ? "Enter the lining thickness to calculate U"
+                            : undefined,
+                        onChange: (liningThickness) => set({ liningThickness }),
+                      },
                     ],
                   },
                 ]}
               />
             </details>
           </div>
-          <div className="media-box">
-            {media.data ? (
-              <VesselViewer media={media.data} name={inputs.reactor} />
-            ) : media.isSuccess ? (
-              <p className="muted placeholder">No image or 3D model available for this vessel.</p>
-            ) : null}
+          <div className="va-media">
+            <figure className="media-box">
+              {media.data ? (
+                <VesselViewer media={media.data} name={inputs.reactor} />
+              ) : media.isSuccess ? (
+                <p className="muted placeholder">No image or 3D model available for this vessel.</p>
+              ) : null}
+            </figure>
+            <figure className="va-schematic" aria-label="Cross-section and liquid level">
+              {drawing.isError && <ErrorNote error={drawing.error} />}
+              {drawing.data && (
+                <VesselSchematic
+                  data={drawing.data}
+                  fillL={fillL}
+                  rpm={null}
+                  fillRange={ranges?.V ?? null}
+                  onFill={(v) => set({ V: String(v) })}
+                  name={inputs.reactor}
+                  compact
+                />
+              )}
+            </figure>
           </div>
         </div>
       </Card>
@@ -838,10 +1155,11 @@ export function VesselAssessment() {
                 {
                   title: "Properties",
                   rows: [
-                    { label: "Density ρ", unit: "kg/m³", value: inputs.rho, onChange: (rho) => set({ rho }) },
-                    { label: "Viscosity μ", unit: "Pa·s", value: inputs.mu, onChange: (mu) => set({ mu }) },
-                    { label: "Diffusivity D_mol", unit: "m²/s", value: inputs.dmol, onChange: (dmol) => set({ dmol }) },
-                    { label: "Surface tension σ", unit: "N/m", value: inputs.sigma, onChange: (sigma) => set({ sigma }) },
+                    { label: "Density ρ", unit: "kg/m³", value: inputs.rho, positive: true, onChange: (rho) => set({ rho }) },
+                    { label: "Viscosity μ", unit: "Pa·s", value: inputs.mu, positive: true, onChange: (mu) => set({ mu }) },
+                    { label: "Diffusivity D_mol", unit: "m²/s", value: inputs.dmol, positive: true, onChange: (dmol) => set({ dmol }) },
+                    // Shown for reference: no correlation on this page uses it.
+                    { label: "Surface tension σ", unit: "N/m", value: inputs.sigma, readOnly: true },
                   ],
                 },
               ]}
@@ -867,9 +1185,9 @@ export function VesselAssessment() {
                     {
                       title: "Particle",
                       rows: [
-                        { label: "Density ρ_p", unit: "kg/m³", value: inputs.rhoP, onChange: (rhoP) => set({ rhoP }) },
-                        { label: "Size d50", unit: "µm", value: inputs.d50, onChange: (d50) => set({ d50 }) },
-                        { label: "Shape factor φ", unit: "–", value: inputs.phi, onChange: (phi) => set({ phi }) },
+                        { label: "Density ρ_p", unit: "kg/m³", value: inputs.rhoP, positive: true, onChange: (rhoP) => set({ rhoP }) },
+                        { label: "Size d50", unit: "µm", value: inputs.d50, positive: true, onChange: (d50) => set({ d50 }) },
+                        { label: "Shape factor φ", unit: "–", value: inputs.phi, positive: true, max: 1, onChange: (phi) => set({ phi }) },
                         {
                           label: "Loading basis",
                           value: inputs.loadingBasis,
@@ -884,6 +1202,7 @@ export function VesselAssessment() {
                           label: "Solids loading",
                           unit: loadingUnit(inputs.loadingBasis),
                           value: inputs.xWt,
+                          min: 0,
                           onChange: (xWt) => set({ xWt }),
                         },
                         ...(() => {
@@ -901,9 +1220,9 @@ export function VesselAssessment() {
                     {
                       title: "Suspension constants",
                       rows: [
-                        { label: "Zwietering S", unit: "–", value: inputs.szw, onChange: (szw) => set({ szw }) },
-                        { label: "GMB z", unit: "–", value: inputs.gmbZ, onChange: (gmbZ) => set({ gmbZ }) },
-                        { label: "Clearance C/D", unit: "–", value: inputs.cd, onChange: (cd) => set({ cd }) },
+                        { label: "Zwietering S", unit: "–", value: inputs.szw, positive: true, onChange: (szw) => set({ szw }) },
+                        { label: "GMB z", unit: "–", value: inputs.gmbZ, positive: true, onChange: (gmbZ) => set({ gmbZ }) },
+                        { label: "Clearance C/D", unit: "–", value: inputs.cd, positive: true, onChange: (cd) => set({ cd }) },
                       ],
                     },
                   ]}
@@ -929,7 +1248,7 @@ export function VesselAssessment() {
                 />
                 {inputs.gasTransfer === "sparging" ? (
                   <>
-                    <NumberField label="Superficial gas velocity v_s (m/s)" value={inputs.vs} onChange={(vs) => set({ vs })} />
+                    <NumberField label="Superficial gas velocity v_s (m/s)" value={inputs.vs} rule="nonNegative" onChange={(vs) => set({ vs })} />
                     <Segmented
                       label="Coalescence"
                       value={inputs.coalescing}
@@ -953,6 +1272,7 @@ export function VesselAssessment() {
                     <NumberField
                       label="Gas saturation C* (mol/L, 0 = skip gas demand)"
                       value={inputs.cStar}
+                      rule="nonNegative"
                       onChange={(cStar) => set({ cStar })}
                     />
                   </>
@@ -981,8 +1301,8 @@ export function VesselAssessment() {
                     title: "Feed",
                     rows: [
                       { label: "Dosed fluid", value: inputs.feedFluid, options: options.data?.fluids ?? [], onChange: (feedFluid) => set({ feedFluid }) },
-                      { label: "Dosing time", unit: "h", value: inputs.dosingTime, onChange: (dosingTime) => set({ dosingTime }) },
-                      { label: "Dosing amount", unit: "L", value: inputs.dosingAmount, onChange: (dosingAmount) => set({ dosingAmount }) },
+                      { label: "Dosing time", unit: "h", value: inputs.dosingTime, positive: true, onChange: (dosingTime) => set({ dosingTime }) },
+                      { label: "Dosing amount", unit: "L", value: inputs.dosingAmount, positive: true, onChange: (dosingAmount) => set({ dosingAmount }) },
                       {
                         label: "Feed rate (calculated)",
                         unit: "mL/min",
@@ -993,7 +1313,7 @@ export function VesselAssessment() {
                         })(),
                       },
                       { label: "Dosing temperature", unit: "°C", value: inputs.feedT, onChange: (feedT) => set({ feedT }) },
-                      { label: "Feed pipe ID", unit: "mm", value: inputs.feedDiam, onChange: (feedDiam) => set({ feedDiam }) },
+                      { label: "Feed pipe ID", unit: "mm", value: inputs.feedDiam, positive: true, onChange: (feedDiam) => set({ feedDiam }) },
                       {
                         label: "Feed location",
                         value: inputs.feedLocation,
@@ -1080,9 +1400,9 @@ export function VesselAssessment() {
                   {
                     title: "Kinetics (editable)",
                     rows: [
-                      { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.k, onChange: (k) => set({ k }) },
-                      { label: "Initial concentration C₀", unit: "mol/L", value: inputs.c0, onChange: (c0) => set({ c0 }) },
-                      { label: "Reaction time t_rxn", unit: "s (0 = auto)", value: inputs.trxn, onChange: (trxn) => set({ trxn }) },
+                      { label: "Rate constant k", unit: "1/s or L/mol·s", value: inputs.k, min: 0, onChange: (k) => set({ k }) },
+                      { label: "Initial concentration C₀", unit: "mol/L", value: inputs.c0, min: 0, onChange: (c0) => set({ c0 }) },
+                      { label: "Reaction time t_rxn", unit: "s (0 = auto)", value: inputs.trxn, min: 0, onChange: (trxn) => set({ trxn }) },
                       { label: "Heat of reaction ΔH", unit: "kJ/mol (− = exo)", value: inputs.dH, onChange: (dH) => set({ dH }) },
                     ],
                   },
@@ -1101,23 +1421,33 @@ export function VesselAssessment() {
         </div>
       </Card>
 
-      <button
-        ref={computeBtn}
-        type="button"
-        className={`compute-btn ${!last || stale ? "primary" : "done"}`}
-        disabled={compute.isPending}
-        onClick={onCompute}
-      >
-        {compute.isPending ? "Computing…" : "Compute Assessment"}
-      </button>
-      {stale && (
-        <p className="stale-note">⚠️ Inputs changed - click <em>Compute Assessment</em> to refresh.</p>
-      )}
+      <div ref={resultsRef} className="va-compute-status" aria-live="polite">
+        {inputError ? (
+          <p className="stale-note">⚠️ {inputError}</p>
+        ) : computeError ? (
+          <>
+            <ErrorNote error={new Error(computeError)} />
+            <button type="button" onClick={retry}>
+              Retry
+            </button>
+          </>
+        ) : updating || compute.isPending ? (
+          <p className="muted">Updating results…</p>
+        ) : null}
+      </div>
 
       {t && last && (
         <>
           <Card title="Results">
-            <AssessmentInsights t={t} solids={!!last.request.solids} stale={stale} />
+            <dl className="op-summary" aria-label="Operating point of these results">
+              {operatingPoint.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <AssessmentInsights t={t} solids={!!last.request.solids} gas={!!last.request.gas?.present} stale={stale} />
           </Card>
 
           {last.temperature && <TemperatureProfile temp={last.temperature} stale={stale} />}
@@ -1139,8 +1469,8 @@ export function VesselAssessment() {
               placeholder="Select parameters"
             />
             {envelope.isError && <ErrorNote error={envelope.error} />}
-            {envelope.data?.captions?.envelope && md(envelope.data.captions.envelope)}
-            <Chart figure={envelope.data?.figures.envelope} />
+            {envSelected.length > 0 && envelope.data?.captions?.envelope && md(envelope.data.captions.envelope)}
+            <Chart figure={envSelected.length > 0 ? envelope.data?.figures.envelope : undefined} />
           </Card>
 
           <Card title="Response Surfaces (3D)">
@@ -1267,7 +1597,10 @@ export function VesselAssessment() {
                 </tbody>
               </table>
             )}
-            {solved.res.status === "solved" && !solved.applied && (
+            {solvedStale && (
+              <p className="stale-note">⚠️ Inputs changed since this solution — click Solve again to refresh it.</p>
+            )}
+            {solved.res.status === "solved" && !solved.applied && !solvedStale && (
               <button type="button" onClick={applySolution}>
                 Apply solution to operating inputs
               </button>

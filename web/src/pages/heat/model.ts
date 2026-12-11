@@ -13,8 +13,8 @@ export const MODES = [
 export type Mode = (typeof MODES)[number]["code"];
 
 export const MODE_HINT: Record<Mode, string> = {
-  heat: "Set the start / target / jacket temperatures, then Compute.",
-  reaction: "Select a reaction and coolant temperature, then Compute.",
+  heat: "Results update as the start / target / jacket temperatures and the other inputs change.",
+  reaction: "Results update as the reaction, coolant temperature and the other inputs change.",
   sweep: "Choose two parameters and their ranges, then Compute.",
 };
 
@@ -67,25 +67,26 @@ export const INITIAL: Inputs = {
   nusselt: "",
   n_rpm: "300",
   v_l: "1",
-  d_imp: "0.05",
-  d_tank: "0.1",
+  // Geometry and wall data come from the vessel record; blank (never assumed) when not recorded.
+  d_imp: "",
+  d_tank: "",
   rho: "997",
   mu: "0.00089",
   cp: "4182",
   k_fluid: "0.607",
   v_jacket: "1",
   d_hyd_jacket: "0.05",
-  wall_k: "16",
-  wall_thickness_mm: "5",
+  wall_k: "",
+  wall_thickness_mm: "",
   lining_k: "0",
   lining_thickness_mm: "0",
   fouling: "0.0002",
   mu_wall: "0",
   np_in: "1.27",
-  a_ht: "0.01",
+  a_ht: "",
   q_rxn: "0",
   includeAgitator: true,
-  wallMaterial: "stainless steel",
+  wallMaterial: "",
   liningMaterial: "None",
   m_dot_jacket: "1",
   cp_jacket: "3500",
@@ -119,20 +120,41 @@ export const INITIAL: Inputs = {
 
 const n = (s: string): number => (s.trim() === "" ? Number.NaN : Number(s));
 
-/** The request shared by every mode (geometry, materials, fluid, jacket), or the first bad number. */
+/** A lining is part of the wall unless the lining material is "None". */
+export const isLined = (i: Pick<Inputs, "liningMaterial">) => i.liningMaterial !== "None";
+
+/** The request shared by every mode (geometry, materials, fluid, jacket), or the first unusable input. */
 export function buildBody(i: Inputs): { body: HeatBody } | { error: string } {
-  const required: [string, string][] = [
-    ["N", i.n_rpm], ["Liquid volume", i.v_l], ["D_tank", i.d_tank], ["D_imp", i.d_imp], ["Np", i.np_in],
-    ["A_ht", i.a_ht], ["T_start", i.t_start], ["Jacket T", i.t_jacket], ["rho", i.rho], ["mu", i.mu],
-    ["Cp", i.cp], ["k fluid", i.k_fluid], ["Jacket velocity", i.v_jacket],
-    ["Jacket hydraulic diameter", i.d_hyd_jacket], ["Jacket mass flow", i.m_dot_jacket],
-    ["Jacket Cp", i.cp_jacket], ["Wall k", i.wall_k], ["Wall thickness", i.wall_thickness_mm],
-    ["Lining k", i.lining_k], ["Lining thickness", i.lining_thickness_mm], ["Fouling", i.fouling],
-    ["mu at wall", i.mu_wall], ["Extra heat input", i.q_rxn], ["T_target", i.t_target],
-  ];
-  const bad = required.find(([, v]) => !Number.isFinite(n(v)));
-  if (bad) return { error: `Enter a number for ${bad[0]}.` };
   if (!i.reactor) return { error: "Select a reactor." };
+  const lined = isLined(i);
+  // U is never calculated from an assumed wall: every resistance needs its recorded or entered value.
+  const wall: [string, string][] = [
+    ["tank diameter", i.d_tank], ["impeller diameter", i.d_imp], ["wall conductivity", i.wall_k],
+    ["wall thickness", i.wall_thickness_mm],
+    ...(lined ? ([["lining conductivity", i.lining_k], ["lining thickness", i.lining_thickness_mm]] as [string, string][]) : []),
+  ];
+  if (lined && !i.liningMaterial) return { error: 'Select the lining material (or "None" for an unlined vessel).' };
+  const missing = wall.filter(([, v]) => v.trim() === "").map(([name]) => name);
+  if (missing.length)
+    return { error: `U is not calculated: enter the ${missing.join(", ")} — not recorded for this vessel.` };
+  const positive: [string, string][] = [
+    ["N", i.n_rpm], ["Liquid volume", i.v_l], ["D_tank", i.d_tank], ["D_imp", i.d_imp], ["Np", i.np_in],
+    ["A_ht", i.a_ht], ["rho", i.rho], ["mu", i.mu], ["Cp", i.cp], ["k fluid", i.k_fluid],
+    ["Jacket velocity", i.v_jacket], ["Jacket hydraulic diameter", i.d_hyd_jacket],
+    ["Jacket mass flow", i.m_dot_jacket], ["Jacket Cp", i.cp_jacket], ["Wall k", i.wall_k],
+    ["Wall thickness", i.wall_thickness_mm],
+    ...(lined ? ([["Lining k", i.lining_k], ["Lining thickness", i.lining_thickness_mm]] as [string, string][]) : []),
+  ];
+  const nonNegative: [string, string][] = [["Fouling", i.fouling], ["mu at wall", i.mu_wall]];
+  const anyNumber: [string, string][] = [
+    ["T_start", i.t_start], ["Jacket T", i.t_jacket], ["Extra heat input", i.q_rxn], ["T_target", i.t_target],
+  ];
+  const bad = [...positive, ...nonNegative, ...anyNumber].find(([, v]) => !Number.isFinite(n(v)));
+  if (bad) return { error: `Enter a number for ${bad[0]}.` };
+  const notPositive = positive.find(([, v]) => !(n(v) > 0));
+  if (notPositive) return { error: `${notPositive[0]} must be greater than 0.` };
+  const negative = nonNegative.find(([, v]) => n(v) < 0);
+  if (negative) return { error: `${negative[0]} cannot be negative.` };
   return {
     body: {
       reactor: i.reactor,
@@ -152,7 +174,7 @@ export function buildBody(i: Inputs): { body: HeatBody } | { error: string } {
       v_jacket_m_s: n(i.v_jacket),
       d_hyd_jacket_m: n(i.d_hyd_jacket),
       m_dot_jacket_kg_s: n(i.m_dot_jacket),
-      wall_material: i.wallMaterial,
+      wall_material: i.wallMaterial || null,
       wall_thickness_mm: n(i.wall_thickness_mm),
       lining_material: i.liningMaterial,
       fouling_m2K_W: n(i.fouling),
@@ -164,8 +186,8 @@ export function buildBody(i: Inputs): { body: HeatBody } | { error: string } {
       k_W_mK: n(i.k_fluid),
       cp_jacket_J_kgK: n(i.cp_jacket),
       wall_k_W_mK: n(i.wall_k),
-      lining_k_W_mK: n(i.lining_k),
-      lining_thickness_mm: n(i.lining_thickness_mm),
+      lining_k_W_mK: lined ? n(i.lining_k) : 0,
+      lining_thickness_mm: lined ? n(i.lining_thickness_mm) : 0,
       time_unit: i.timeUnit,
       project: {
         project_name: i.projectName,
@@ -209,7 +231,7 @@ const minutes = (s: number | null | undefined) =>
 export function heatStatus(U: number, tConstS: number | null, tAnalyticalS: number | null): string {
   return (
     `Computed successfully. U = ${U.toFixed(1)} W/(m2.K), simulated time (const jacket) = ` +
-    `${minutes(tConstS) ?? "Infinity"}, analytical = ${minutes(tAnalyticalS) ?? "Infinity"}.`
+    `${minutes(tConstS) ?? "target not reached"}, analytical = ${minutes(tAnalyticalS) ?? "Infinity"}.`
   );
 }
 

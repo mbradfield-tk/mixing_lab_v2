@@ -41,6 +41,7 @@ describe("vessel helpers (ports of pages/vessel_database.py)", () => {
     expect(fillSliderRange({ V_L_min: 0.03, V_L_max: 0.1 }, 0.18)).toEqual([0.03, 0.1]);
     expect(fillSliderRange({ V_L_min: null, V_L_max: null }, 0.18)).toEqual([0, 0.18]);
     expect(fillSliderRange({ V_L_min: null, V_L_max: null }, 0)).toBeNull();
+    expect(fillSliderRange({ V_L_min: 0.03, V_L_max: null, V_L: 0.08 }, 0.18)).toEqual([0.03, 0.08]);
   });
 
   it("defaultFill: mid working volume, else 70 % of brim-full", () => {

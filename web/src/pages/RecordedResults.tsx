@@ -1,11 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { api, unwrap } from "../api/client";
+import { api, getFile, unwrap } from "../api/client";
 import type { Column, Row } from "../api/tables";
 import { DataTable } from "../components/DataTable";
 import { MultiSelect } from "../components/MultiSelect";
 import { NoticeBar, useNotice } from "../components/Notice";
 import { Card, ErrorNote, PageLink, PageTitle } from "../components/ui";
+import { downloadBlob } from "./assessment/model";
 
 interface ResultsList {
   records: Row[];
@@ -69,11 +70,10 @@ export function RecordedResults() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["results"] }),
   });
 
-  async function refresh() {
-    const res = await all.refetch();
-    await qc.invalidateQueries({ queryKey: ["results"] });
-    setNotice({ kind: "info", text: `Reloaded — ${res.data?.count ?? 0} record(s) on file.` });
-  }
+  const download = useMutation({
+    mutationFn: () => getFile(`/api/v1/results/export?${exportQuery.toString()}`),
+    onSuccess: ({ blob, filename }) => downloadBlob(blob, filename),
+  });
 
   return (
     <>
@@ -83,17 +83,17 @@ export function RecordedResults() {
         <strong>Save results to Recorded Results</strong> on the{" "}
         <PageLink pageKey="Vessel_Assessment" /> and <PageLink pageKey="Vessel_Comparison" /> pages).
       </p>
-      <button type="button" onClick={() => void refresh()}>
-        Refresh
-      </button>
+      <p className="muted">
+        Results are kept for this browser session only: they are not stored on the server and are gone once the tab is
+        closed. Export them as CSV to keep them.
+      </p>
       {all.isError && <ErrorNote error={all.error} />}
 
       {all.data && all.data.count === 0 ? (
         <Card>
           <p>
-            <strong>No results recorded yet.</strong> Compute a case on the Vessel Assessment or Vessel
-            Comparison page and use <em>Save results to Recorded Results</em>, then click{" "}
-            <strong>Refresh</strong> here.
+            <strong>No results recorded in this session yet.</strong> Compute a case on the Vessel Assessment or
+            Vessel Comparison page and use <em>Save results to Recorded Results</em>.
           </p>
         </Card>
       ) : (
@@ -137,16 +137,20 @@ export function RecordedResults() {
 
             <Card title="Export">
               <p>Downloads the currently filtered set as CSV.</p>
-              <a className="button" href={`/api/v1/results/export?${exportQuery.toString()}`} download>
+              <button
+                type="button"
+                disabled={download.isPending}
+                onClick={() => void run(download.mutateAsync(), "Results downloaded.").catch(() => undefined)}
+              >
                 Download results (CSV)
-              </a>
+              </button>
             </Card>
 
             <Card title="Manage Records">
               {confirmClear ? (
                 <>
                   <p>
-                    <strong>⚠️ Are you sure? This will permanently delete all recorded results.</strong>
+                    <strong>⚠️ Are you sure? This will delete all results recorded in this session.</strong>
                   </p>
                   <div className="modal-actions">
                     <button

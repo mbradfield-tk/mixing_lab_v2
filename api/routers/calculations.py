@@ -8,7 +8,7 @@ from fastapi import APIRouter, File, Query, Response, UploadFile
 
 from api import cache
 from api.routers import attachment
-from api.routers.databases import read_upload
+from api.routers.databases import SessionId, read_upload
 from core import fluids, units
 from core import schemas as s
 from core import services as sv
@@ -73,8 +73,8 @@ def vessel_defaults(name: str) -> s.VesselDefaults:
 
 
 @assessment.post("/save", status_code=201, summary="Save the point to Recorded Results")
-def save(req: s.AssessmentReportRequest) -> dict[str, int]:
-    return {"count": sv.save_assessment(req)}
+def save(req: s.AssessmentReportRequest, session: SessionId = "default") -> dict[str, int]:
+    return {"count": sv.save_assessment(req, session)}
 
 
 @sensitivity.post("/assess", summary="Reaction Sensitivity Protocol verdict and findings")
@@ -126,8 +126,8 @@ def comparison_tables(req: s.ComparisonPageRequest) -> s.ComparisonTables:
 
 
 @comparison.post("/save", status_code=201, summary="Save each vessel's max corner to Recorded Results")
-def comparison_save(req: s.ComparisonRequest) -> dict[str, int]:
-    saved, count = sv.save_comparison(req)
+def comparison_save(req: s.ComparisonRequest, session: SessionId = "default") -> dict[str, int]:
+    saved, count = sv.save_comparison(req, session)
     return {"saved": saved, "count": count}
 
 

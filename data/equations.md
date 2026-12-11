@@ -18,20 +18,21 @@ Keep in sync with docs/EQUATIONS_REGISTRY.md (code locations and verification st
 Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol, Heat Transfer Tool, Vessel Database
 
 $$
-H = \begin{cases} h_{d}\,\dfrac{V}{V_{d}} & V \le V_{d} \\[6pt] \min\!\left(h_{d} + \dfrac{V - V_{d}}{\pi {D_T}^2/4},\; H_{max}\right) & V > V_{d} \end{cases}
+H = \begin{cases} h \;\text{such that}\; V_{head}(h) = V & V \le V_{d} \\[6pt] \min\!\left(h_{d} + \dfrac{V - V_{d}}{\pi {D_T}^2/4},\; H_{max}\right) & V > V_{d} \end{cases}
 $$
 
-| Bottom head | Depth $h_d$ | Volume $V_d$ |
+| Bottom head | Depth $h_d$ when not recorded | Volume filled to height $h$ |
 |---|---|---|
-| Flat | $0$ | $0$ |
-| 2:1 semi-ellipsoidal (default) | $D_T/4$ | $\pi {D_T}^3/24$ |
-| Torispherical (Klöpper, DIN 28011) | $0.1935\,D_T$ | $0.0990\,{D_T}^3$ |
-| Hemispherical | $D_T/2$ | $\pi {D_T}^3/12$ |
-| Shallow dished (spherical cap) | $0.1\,D_T$ | $\pi h_d\,(3R^2 + {h_d}^2)/6$ |
-| Conical, wall angle $\theta$ (default 45°) | $R\tan\theta$ | $\pi {D_T}^2 h_d/12$ |
-| Any curved head with a measured depth $h_d$ | $h_d$ | $\pi {D_T}^2 h_d/6$ (half-ellipsoid) |
+| Flat (or blank, with no recorded depth) | $0$ | $0$ |
+| 2:1 semi-ellipsoidal | $D_T/4$ | $\pi R^2 h^2 (3h_d - h)/(3{h_d}^2)$; full: $\pi {D_T}^3/24$ |
+| Hemispherical | $D_T/2$ | as the ellipsoidal cap with $h_d = R$; full: $\pi {D_T}^3/12$ |
+| Torispherical, ASME F&D (crown $D_T$, knuckle $0.06\,D_T$) | $0.169\,D_T$ | integrated crown / knuckle profile |
+| Torispherical, Klöpper DIN 28011 (crown $D_T$, knuckle $0.1\,D_T$) | $0.194\,D_T$ | integrated profile; full: $0.0990\,{D_T}^3$ |
+| Korbbogen, DIN 28013 (crown $0.8\,D_T$, knuckle $0.154\,D_T$) | $0.255\,D_T$ | integrated profile |
+| Shallow dished / other curved label | $0.1\,D_T$ | ellipsoidal cap |
+| Conical, wall angle $\theta$ (default 45°) | $R\tan\theta$ | $\pi R^2 h^3/(3{h_d}^2)$; full: $\pi {D_T}^2 h_d/12$ |
 
-$V$ is the working volume (m³), $D_T$ the tank diameter, $R = D_T/2$ and $H_{max}$ the brim height. A measured dish depth from the vessel database replaces the default depth. Inside the dish the height is interpolated linearly in volume, which is an approximation for curved heads. The Klöpper constants come from integrating the head profile (crown radius $D_T$, knuckle radius $0.1\,D_T$).
+$V$ is the working volume (m³), $D_T$ the tank diameter, $R = D_T/2$, $V_{head}(h)$ the volume of the bottom head below height $h$ (the table gives it for each profile) and $H_{max}$ the brim height. The level inside the head follows its actual profile, the same one drawn in the vessel cross-section: exact for cones and ellipsoidal heads, a numerical inversion for torispherical heads. A dish depth recorded in the vessel database replaces the typical depth, and the profile is scaled to it; a recorded depth on a blank or flat label is treated as ellipsoidal. A recorded knuckle radius replaces the standard one. The cross-section drawing also subtracts an estimate of the impeller volume, so its level can be a few percent higher at low fill.
 
 Sources:
 - DIN 28011 (torispherical heads) and DIN 28013 (semi-ellipsoidal heads)
@@ -107,6 +108,8 @@ $$
 | Pitched-blade turbine (45°, 4-blade) | 1.27 |
 | Retreat-curve impeller | 0.3–0.5 |
 | A310 / A320 hydrofoil | 0.3 |
+
+With several impellers on the shaft the power is the sum over the impellers whose blade centre is below the liquid surface, $P = \rho N^3 \sum_i N_{p,i}\,{D_i}^5$, each with its own power number (a blank one takes impeller 1's when the type is the same, else 1.27). The sum is accurate when neighbouring impellers are at least about 1.5–2 impeller diameters apart; closer impellers interact and draw less (dual Rushton turbines roughly 50–95 % of the sum, pitched-blade pairs 75–100 %), so the app flags such pairs and the sum is then an upper bound. Reynolds number, tip speed, pumping, blend time and the local maximum dissipation remain those of impeller 1. A fitted or measured power number describes the whole agitator, so nothing is added to it.
 
 The vessel's measured $N_p$ is used when available. Otherwise a baffled-Rushton fallback applies: laminar $N_p = 70/Re$ for $Re \le 10$; the turbulent plateau for $Re \ge 10^4$; and log–log interpolation in between (an approximation of the measured curve). All impeller power ends up as heat in the batch, so the Heat Transfer tool adds $P$ to the energy balance.
 
@@ -675,6 +678,8 @@ Used in: Vessel Assessment, Vessel Comparison, Heat Transfer Tool
 | Zirconium / Tantalum / Copper | 23 / 57 / 390 | | | | |
 
 Values are at about 20–25 °C. Alloy conductivity varies with grade and temperature, so confirm against a mill certificate for critical duty. For a glass-lined vessel, the wall resistance is $x_{glass}/k_{glass} + x_{steel}/k_{steel}$.
+
+$U$ is only calculated when the wall material and thickness are known and, for a lined vessel, the lining material and thickness too. Nothing is assumed in their place: when one is missing the app says which, and the cooling capacity and heat balance are not reported until it is entered (on the page, or in the vessel database). The lining thicknesses in the table are typical values for orientation, not defaults.
 
 Sources:
 - ASM International. *ASM Handbook*, Vol. 1

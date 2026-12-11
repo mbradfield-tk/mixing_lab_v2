@@ -16,6 +16,7 @@ from core.options import CorrSource, FeedLocation
 from core.records import VesselGeometry, reactor_row, sf, solvent_props
 from utils.calculations import (
     FR_CRIT_VORTEXING,
+    JacketDataMissing,
     compute_damkohler_numbers,
     compute_reactor_hydro,
     drawdown_gas_demand,
@@ -156,11 +157,12 @@ def njs_split(inp: PointInputs) -> tuple[float, float] | None:
 def hydro(inp: PointInputs, N_rps: float, V_L: float) -> dict:
     """Hydrodynamic dictionary at (N, V) for the selected correlation source."""
     g = inp.geometry
+    h_liq = g.liquid_height(V_L)
     h, _sources = compute_reactor_hydro_with_mode(
         inp.corr_mode, inp.reactor, N=N_rps, D_imp=g.D_imp, D_tank=g.D_tank,
-        H=g.liquid_height(V_L), rho=inp.fluid.rho, mu=inp.fluid.mu, Np=g.Np, Nq=g.Nq,
+        H=h_liq, rho=inp.fluid.rho, mu=inp.fluid.mu, Np=g.Np, Nq=g.Nq,
         v_s=inp.gas.v_s, coalescing=inp.gas.coalescing, D_mol=inp.fluid.D_mol,
-        V_m3=V_L / 1000.0)
+        V_m3=V_L / 1000.0, extra_impellers=g.submerged_impellers(h_liq))
     return h
 
 
@@ -175,14 +177,16 @@ def feed_dissipation(h: dict, location: FeedLocation) -> float:
 
 
 def jacket_ua(inp: PointInputs, N_rps: float, V_L: float) -> tuple[float, float]:
-    """(overall U in W/m²·K, wetted jacket area in m²) at (N, V)."""
+    """(overall U in W/m²·K, wetted jacket area in m²) at (N, V). Raises
+    :class:`JacketDataMissing` when the wall / lining data of the vessel is incomplete."""
     g = inp.geometry
     area = estimate_jacket_area(g.D_tank, g.liquid_height(V_L), g.bottom_dish,
                                 g.bottom_dish_height)
     u_val, _warn = estimate_U_detailed(
         N_rps=N_rps, D_imp=g.D_imp, D_tank=g.D_tank, rho=inp.fluid.rho, mu=inp.fluid.mu,
         material=g.shell_material, lining_material=g.lining_material,
-        wall_thickness_mm=g.wall_thickness_mm, fluid_name=inp.fluid.name,
+        wall_thickness_mm=g.wall_thickness_mm, lined=g.lined,
+        lining_thickness_mm=g.lining_thickness_mm, fluid_name=inp.fluid.name,
         jacket_htc=inp.heat.h_jacket if inp.heat is not None else 0.0)
     return u_val, area
 
@@ -283,16 +287,24 @@ def evaluate_point(inp: PointInputs, N_rps: float, V_L: float) -> dict:
     if inp.heat is not None and (inp.reaction.dH != 0.0 or q_feed != 0.0):
         rx = inp.reaction
         q_gen = heat_generation_rate(rx.dH, reaction_rate_mol_per_s(rx.order, rx.k, rx.C0, V_L))
-        u_val, area = jacket_ua(inp, N_rps, V_L)
-        # Signed driving force: a coolant warmer than the batch provides no cooling.
-        q_cool = heat_removal_capacity(u_val, area, inp.heat.T_process - inp.heat.T_coolant)
         q_load = q_gen + q_feed
-        out.update({
-            "Q_gen (W)": q_gen, "Q_cool (W)": q_cool, "U (W/m²·K)": u_val, "A_ht (m²)": area,
-            "Q_gen/Q_cool (%)": q_load / q_cool * 100.0 if q_cool > 0 else np.inf,
-        })
+        out["Q_gen (W)"] = q_gen
         if q_feed != 0.0:
             out.update({"Q_feed (W)": q_feed, "Q_load (W)": q_load})
+        try:
+            u_val, area = jacket_ua(inp, N_rps, V_L)
+        except JacketDataMissing as exc:
+            # No U, cooling capacity or heat-balance ratio without the wall / lining data.
+            out["Jacket data missing"] = ", ".join(exc.missing)
+        else:
+            # Signed driving force: a coolant warmer than the batch provides no cooling.
+            q_cool = heat_removal_capacity(u_val, area, inp.heat.T_process - inp.heat.T_coolant)
+            ua = u_val * area
+            out.update({
+                "Q_cool (W)": q_cool, "U (W/m²·K)": u_val, "A_ht (m²)": area,
+                "UA (W/K)": ua, "sUA (W/K·m³)": ua / (V_L / 1000.0) if V_L > 0 else 0.0,
+                "Q_gen/Q_cool (%)": q_load / q_cool * 100.0 if q_cool > 0 else np.inf,
+            })
         if inp.heat.htm:
             out.update({"Coolant (HTF)": inp.heat.htm, "h_o jacket (W/m²·K)": inp.heat.h_jacket,
                         "HTF note": inp.heat.htm_note})
@@ -310,10 +322,13 @@ def screening_damkohler(reactor: str, n_rpm: float, v_l: float, solvent: str, T_
     props = solvent_props(solvent, T_C) or solvent_props("Water", T_C)
     rho = props["rho_kg_m3"] if props else 1000.0
     mu = props["mu_Pa_s"] if props else 1e-3
-    h_liq = VesselGeometry.from_row(row, H_max_fallback=d_tank).liquid_height(v_l)
-    h = compute_reactor_hydro(N=n_rpm / 60.0, D_imp=d_imp, D_tank=d_tank, H=h_liq,
-                              rho=rho, mu=mu, Np=sf(row.get("Np")) or None,
-                              Nq=sf(row.get("Nq")) or None, V_m3=v_l / 1000.0)
+    # Same Np / Nq fallbacks as the Vessel Assessment, so both pages agree for a vessel.
+    geometry = VesselGeometry.from_row(row, H_max_fallback=d_tank)
+    h_liq = geometry.liquid_height(v_l)
+    h = compute_reactor_hydro(N=n_rpm / 60.0, D_imp=d_imp, D_tank=d_tank,
+                              H=h_liq, rho=rho, mu=mu,
+                              Np=geometry.Np or None, Nq=geometry.Nq or None, V_m3=v_l / 1000.0,
+                              extra_impellers=geometry.submerged_impellers(h_liq))
     t_blend, t_e = h["Blend time 95% (s)"], h["Micromix time t_E (s)"]
     return {
         "reactor": reactor, "N_rpm": n_rpm, "V_L": v_l,

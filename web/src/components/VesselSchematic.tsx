@@ -174,6 +174,7 @@ export function VesselSchematic({
   fillRange,
   onFill,
   name,
+  compact = false,
 }: {
   data: Drawing;
   fillL: number | null;
@@ -181,6 +182,8 @@ export function VesselSchematic({
   fillRange: [number, number] | null;
   onFill?: (litres: number) => void;
   name: string;
+  /** Drawing only, without the legend and head-profile caption. */
+  compact?: boolean;
 }) {
   const svg = useRef<SVGSVGElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -224,7 +227,10 @@ export function VesselSchematic({
   const zTop = Math.max(zRoof, data.full_top_mm ?? 0) + driveH + font * 1.6;
   const zBot = zBottom - 4 * k - font * 1.6;
   const xL = dimX - font * 1.6;
-  const xR = labelX + labelW + 2 * k;
+  // Compact drawings label each impeller in place, so no side column is reserved.
+  const xR = compact ? R + wall + 4 * k : labelX + labelW + 2 * k;
+  const inlineText = (imp: DrawingImpeller) =>
+    `${data.impellers.length > 1 ? `${imp.index}: ` : ""}⌀${imp.d_mm.toFixed(0)} · C ${imp.clearance_mm.toFixed(0)} mm`;
   const viewBox = `${xL} ${-zTop} ${xR - xL} ${zTop - zBot}`;
 
   function zFromEvent(e: PointerEvent): number {
@@ -414,7 +420,23 @@ export function VesselSchematic({
         )}
 
         {/* Impeller labels */}
-        {labels.map(({ imp, z }) => {
+        {compact &&
+          data.impellers.map((imp) => (
+            <text
+              key={imp.index}
+              className="schem-inline-label"
+              x={0}
+              y={-imp.cy_mm}
+              dominantBaseline="middle"
+              textAnchor="middle"
+              fontSize={font * 0.9}
+              strokeWidth={font * 0.3}
+              style={{ fill: imp.wall_hit ? "#C62828" : IMP_COLORS[(imp.index - 1) % IMP_COLORS.length] }}
+            >
+              {inlineText(imp)}
+            </text>
+          ))}
+        {!compact && labels.map(({ imp, z }) => {
           const color = IMP_COLORS[(imp.index - 1) % IMP_COLORS.length];
           return (
             <g key={imp.index} className="schem-label" fill={imp.wall_hit ? "#C62828" : color}>
@@ -456,16 +478,18 @@ export function VesselSchematic({
           )}
         </g>
       </svg>
-      <figcaption className="schematic-legend">
-        <span className="chip liquid">Liquid</span>
-        {vortexLive && <span className="chip static">Level at rest</span>}
-        {(data.V_min_L || data.V_max_L) && <span className="chip range">Working range</span>}
-        {data.baffles ? <span className="chip baffle">Baffles ({data.baffles})</span> : null}
-        <span className="muted">
-          {data.bottom_label || "Bottom"} bottom · {data.top_label || "flat"} top
-          {onFill ? " · drag inside the vessel to set the fill" : ""}
-        </span>
-      </figcaption>
+      {!compact && (
+        <figcaption className="schematic-legend">
+          <span className="chip liquid">Liquid</span>
+          {vortexLive && <span className="chip static">Level at rest</span>}
+          {(data.V_min_L || data.V_max_L) && <span className="chip range">Working range</span>}
+          {data.baffles ? <span className="chip baffle">Baffles ({data.baffles})</span> : null}
+          <span className="muted">
+            {data.bottom_label || "Bottom"} bottom · {data.top_label || "flat"} top
+            {onFill ? " · drag inside the vessel to set the fill" : ""}
+          </span>
+        </figcaption>
+      )}
     </figure>
   );
 }

@@ -827,6 +827,30 @@
       "BourneDefaults": {
         "additionalProperties": false,
         "properties": {
+          "D_imp_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded: the user must enter it (BournePlanRequest.D_imp_m)",
+            "title": "D Imp M"
+          },
+          "D_tank_m": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded: complete the vessel record",
+            "title": "D Tank M"
+          },
           "V_L": {
             "description": "Mid fill range working volume",
             "title": "V L",
@@ -2115,6 +2139,17 @@
             "title": "Scale Param",
             "type": "string"
           },
+          "scale_up": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ScaleUpSpec"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Scale-up match to include in the comparison report (reports only)"
+          },
           "solids": {
             "anyOf": [
               {
@@ -3244,6 +3279,71 @@
             ],
             "description": "Pumping number",
             "title": "Nq"
+          },
+          "lined": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether the vessel has a lining",
+            "title": "Lined"
+          },
+          "lining_material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lining Material"
+          },
+          "lining_thickness_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lining Thickness Mm"
+          },
+          "wall_from_record": {
+            "default": true,
+            "description": "True: a wall / lining entry left as None is taken from the vessel record. False: the entries here are the complete wall data (as shown on the page), so a None is missing and U is not calculated",
+            "title": "Wall From Record",
+            "type": "boolean"
+          },
+          "wall_material": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Jacket wall material (heat balance); default: the vessel record",
+            "title": "Wall Material"
+          },
+          "wall_thickness_mm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall Thickness Mm"
           }
         },
         "title": "GeometryOverrides",
@@ -3936,16 +4036,39 @@
         "description": "Inputs the Heat Transfer page loads for a vessel.",
         "properties": {
           "A_ht_m2": {
-            "title": "A Ht M2",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "A Ht M2"
           },
           "D_imp_m": {
-            "title": "D Imp M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded: the user must enter it",
+            "title": "D Imp M"
           },
           "D_tank_m": {
-            "title": "D Tank M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded: the user must enter it",
+            "title": "D Tank M"
           },
           "N_rpm": {
             "title": "N Rpm",
@@ -4003,28 +4126,60 @@
             "title": "V L Range"
           },
           "lining_k_W_mK": {
-            "title": "Lining K W Mk",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lining K W Mk"
           },
           "lining_material": {
+            "description": "'None' for an unlined vessel, '' for a lined vessel whose lining material is not recorded",
             "title": "Lining Material",
             "type": "string"
           },
           "lining_thickness_mm": {
-            "title": "Lining Thickness Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded (lined vessels)",
+            "title": "Lining Thickness Mm"
           },
           "wall_k_W_mK": {
-            "title": "Wall K W Mk",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall K W Mk"
           },
           "wall_material": {
+            "description": "'' when the shell material is unknown",
             "title": "Wall Material",
             "type": "string"
           },
           "wall_thickness_mm": {
-            "title": "Wall Thickness Mm",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded",
+            "title": "Wall Thickness Mm"
           }
         },
         "required": [
@@ -4327,18 +4482,6 @@
             "title": "Name",
             "type": "string"
           },
-          "replicates": {
-            "anyOf": [
-              {
-                "minimum": 1.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Replicates"
-          },
           "std_dev": {
             "anyOf": [
               {
@@ -4349,7 +4492,7 @@
                 "type": "null"
               }
             ],
-            "description": "Replicate standard deviation",
+            "description": "Standard deviation of the measurement",
             "title": "Std Dev"
           },
           "unit": {
@@ -4945,6 +5088,18 @@
             "description": "Particle Reynolds number (–)",
             "title": "Re P"
           },
+          "UA_W_K": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Jacket UA = U · A_ht at the current fill",
+            "title": "Ua W K"
+          },
           "U_W_m2K": {
             "anyOf": [
               {
@@ -5101,6 +5256,30 @@
             "description": "Froude number (–)",
             "title": "Froude"
           },
+          "impellers_in_power": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Submerged impellers summed into the power draw (1 with a fitted power number)",
+            "title": "Impellers In Power"
+          },
+          "jacket_data_missing": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wall / lining data without which U, Q_cool and the heat-balance ratio are not calculated (e.g. 'wall thickness, lining thickness')",
+            "title": "Jacket Data Missing"
+          },
           "kLa_1_s": {
             "anyOf": [
               {
@@ -5232,6 +5411,18 @@
             ],
             "description": "Pumping rate (m³/s)",
             "title": "Pumping Rate M3 S"
+          },
+          "sUA_W_K_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Specific UA = UA / working (fill) volume",
+            "title": "Sua W K M3"
           },
           "t_E_local_s": {
             "anyOf": [
@@ -8477,12 +8668,28 @@
         "additionalProperties": false,
         "properties": {
           "D_imp_m": {
-            "title": "D Imp M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded: the user must enter it",
+            "title": "D Imp M"
           },
           "D_tank_m": {
-            "title": "D Tank M",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when not recorded: the user must enter it",
+            "title": "D Tank M"
           },
           "N_rpm": {
             "title": "N Rpm",
@@ -8541,9 +8748,45 @@
             "title": "Corr Status",
             "type": "string"
           },
+          "lined": {
+            "title": "Lined",
+            "type": "boolean"
+          },
+          "lining_material": {
+            "description": "Lining material key, '' when unknown or unlined",
+            "title": "Lining Material",
+            "type": "string"
+          },
+          "lining_thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lining Thickness Mm"
+          },
           "reactor": {
             "title": "Reactor",
             "type": "string"
+          },
+          "wall_material": {
+            "description": "Wall material key, '' when unknown",
+            "title": "Wall Material",
+            "type": "string"
+          },
+          "wall_thickness_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wall Thickness Mm"
           }
         },
         "required": [
@@ -8554,6 +8797,11 @@
           "V_L",
           "Np",
           "Nq",
+          "wall_material",
+          "wall_thickness_mm",
+          "lined",
+          "lining_material",
+          "lining_thickness_mm",
           "corr_sources",
           "corr_status",
           "N_rpm_range",
@@ -8681,6 +8929,21 @@
     "/api/v1/assessment/save": {
       "post": {
         "operationId": "save_api_v1_assessment_save_post",
+        "parameters": [
+          {
+            "description": "Browser-session id; results are kept per session",
+            "in": "header",
+            "name": "X-Session-Id",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "description": "Browser-session id; results are kept per session",
+              "maxLength": 64,
+              "title": "X-Session-Id",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -9336,6 +9599,21 @@
     "/api/v1/comparison/save": {
       "post": {
         "operationId": "comparison_save_api_v1_comparison_save_post",
+        "parameters": [
+          {
+            "description": "Browser-session id; results are kept per session",
+            "in": "header",
+            "name": "X-Session-Id",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "description": "Browser-session id; results are kept per session",
+              "maxLength": 64,
+              "title": "X-Session-Id",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11782,19 +12060,16 @@
         "operationId": "clear_api_v1_results_delete",
         "parameters": [
           {
+            "description": "Browser-session id; results are kept per session",
             "in": "header",
-            "name": "authorization",
+            "name": "X-Session-Id",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
+              "default": "default",
+              "description": "Browser-session id; results are kept per session",
+              "maxLength": 64,
+              "title": "X-Session-Id",
+              "type": "string"
             }
           }
         ],
@@ -11813,7 +12088,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Clear all results",
+        "summary": "Clear this session's results",
         "tags": [
           "Recorded results"
         ]
@@ -11877,6 +12152,19 @@
               ],
               "title": "Fluid"
             }
+          },
+          {
+            "description": "Browser-session id; results are kept per session",
+            "in": "header",
+            "name": "X-Session-Id",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "description": "Browser-session id; results are kept per session",
+              "maxLength": 64,
+              "title": "X-Session-Id",
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -11903,7 +12191,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Saved results (filter by reactor / reaction / fluid)",
+        "summary": "This session's saved results (filter by reactor / reaction / fluid)",
         "tags": [
           "Recorded results"
         ]
@@ -11912,19 +12200,16 @@
         "operationId": "append_api_v1_results_post",
         "parameters": [
           {
+            "description": "Browser-session id; results are kept per session",
             "in": "header",
-            "name": "authorization",
+            "name": "X-Session-Id",
             "required": false,
             "schema": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Authorization"
+              "default": "default",
+              "description": "Browser-session id; results are kept per session",
+              "maxLength": 64,
+              "title": "X-Session-Id",
+              "type": "string"
             }
           }
         ],
@@ -11936,6 +12221,7 @@
                   "additionalProperties": true,
                   "type": "object"
                 },
+                "maxItems": 500,
                 "minItems": 1,
                 "title": "Rows",
                 "type": "array"
@@ -11970,7 +12256,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Save results",
+        "summary": "Save results for this session",
         "tags": [
           "Recorded results"
         ]
@@ -12035,6 +12321,19 @@
                 }
               ],
               "title": "Fluid"
+            }
+          },
+          {
+            "description": "Browser-session id; results are kept per session",
+            "in": "header",
+            "name": "X-Session-Id",
+            "required": false,
+            "schema": {
+              "default": "default",
+              "description": "Browser-session id; results are kept per session",
+              "maxLength": 64,
+              "title": "X-Session-Id",
+              "type": "string"
             }
           }
         ],

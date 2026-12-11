@@ -10,7 +10,7 @@ import pandas as pd
 from core.miscibility import settled_phases
 from utils.calculations.liquid_liquid import minimum_dispersion_speed, phase_separation_check
 from utils.solvent_properties import (
-    SOLVENT_DB, boiling_point_at_pressure, get_properties, is_known_solvent, solvent_info_table,
+    SOLVENT_DB, boiling_point_at_pressure, get_properties, resolve_solvent_name, solvent_info_table,
     solvent_miscibility,
 )
 
@@ -23,10 +23,17 @@ def library_table() -> list[dict]:
     return solvent_info_table()
 
 
+def _or_default(value, default: float) -> float:
+    """``value`` as a float, or ``default`` when it is blank, NaN or zero."""
+    number = float(value) if value is not None and value != "" else float("nan")
+    return number if number == number and number != 0 else default
+
+
 def component_props(name: str, custom: pd.DataFrame, T_C: float = 25.0) -> dict | None:
     """Mixing-rule properties of a library solvent (at ``T_C``) or a custom fluid (fixed)."""
-    if is_known_solvent(name):
-        p = get_properties(name, T_C)
+    solvent = resolve_solvent_name(name)
+    if solvent:
+        p = get_properties(solvent, T_C)
         return {k: p[k] for k in PROP_KEYS}
     if not custom.empty and name in custom["fluid_name"].astype(str).values:
         row = custom[custom["fluid_name"].astype(str) == name].iloc[0]
@@ -36,8 +43,8 @@ def component_props(name: str, custom: pd.DataFrame, T_C: float = 25.0) -> dict 
                 "mu_Pa_s": float(row["mu_Pa_s"]),
                 "D_mol_m2_s": float(row["D_mol_m2_s"]),
                 "surface_tension_N_m": float(row["surface_tension_N_m"]),
-                "Cp_J_per_kgK": float(row.get("Cp_J_per_kgK", 4182.0) or 4182.0),
-                "k_W_per_mK": float(row.get("k_W_per_mK", 0.607) or 0.607),
+                "Cp_J_per_kgK": _or_default(row.get("Cp_J_per_kgK"), 4182.0),
+                "k_W_per_mK": _or_default(row.get("k_W_per_mK"), 0.607),
             }
         except (TypeError, ValueError):  # non-numeric cell -> treat as missing
             return None
@@ -129,6 +136,7 @@ def blend(amounts: dict[str, float], volume_basis: bool, T_C: float, custom: pd.
     reacts), dispersion (immiscible pairs), status: reactive|immiscible|unknown|single_phase}.
     Raises ``ValueError`` for unusable input.
     """
+    amounts = {name: amount for name, amount in amounts.items() if amount > 0}
     total = sum(amounts.values())
     if total <= 0:
         raise ValueError("Total amount must be > 0.")

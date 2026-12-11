@@ -10,7 +10,7 @@ Rules
   skipped (a blank is never treated as zero).
 * A KPI is "sensitive" when its largest deviation from the centre exceeds a
   KPI-specific threshold (``kpi_threshold``), unless the signal is within the
-  measurement noise band (``Std dev`` / ``Precision`` / ``Replicates``).
+  measurement noise band (``Std dev`` / ``Precision``).
 * The overall status is **not** a majority vote: any sensitive *critical* KPI
   (impurity / selectivity) -> ``sensitive``; all sensitive -> ``sensitive``;
   none -> ``not_sensitive``; otherwise ``inconclusive``.
@@ -28,7 +28,7 @@ KPI_COLUMNS = {
     2: ("Slow feed", "Centre", "Fast feed"),
     3: ("Surface", "Mid", "Impeller"),
 }
-NOISE_COLUMNS = ("Std dev", "Replicates")
+NOISE_COLUMNS = ("Std dev",)
 # Suggested KPI names and units for the response tables (free text is also allowed).
 RESPONSE_METRICS = ["Yield", "Purity", "Conversion", "Selectivity",
                     "Impurity level", "Particle size (D50)", "Other"]
@@ -93,7 +93,7 @@ def new_kpi_df(test: int, seed_names=(("Yield", "%"),)) -> pd.DataFrame:
     """Fresh KPI response table (responses + noise columns blank)."""
     low, ctr, high = KPI_COLUMNS[test]
     rows = [{"KPI": n, "Unit": u, low: np.nan, ctr: np.nan, high: np.nan,
-             "Std dev": np.nan, "Replicates": np.nan}
+             "Std dev": np.nan}
             for n, u in seed_names]
     return pd.DataFrame(rows)
 
@@ -101,7 +101,7 @@ def new_kpi_df(test: int, seed_names=(("Yield", "%"),)) -> pd.DataFrame:
 def blank_kpi_row(test: int) -> dict:
     low, ctr, high = KPI_COLUMNS[test]
     return {"KPI": "", "Unit": "", low: np.nan, ctr: np.nan, high: np.nan,
-            "Std dev": np.nan, "Replicates": np.nan}
+            "Std dev": np.nan}
 
 
 def mirror_kpis(src_df: pd.DataFrame, test: int,
@@ -161,19 +161,15 @@ def assess_kpis(df: pd.DataFrame, test: int) -> dict | None:
         threshold = kpi_threshold(name)
         max_pct, sensitive = assess_with_threshold(lo, ce, hi, threshold)
 
-        # Noise floor: the effect must exceed 2x the combined replicate /
+        # Noise floor: the effect must exceed 2x the combined measurement /
         # analytical uncertainty before a KPI is called sensitive.
         std_dev = _num(r.get("Std dev"))
         precision = _num(r.get("Precision"))
-        replicas = _num(r.get("Replicates"))
         std_dev = 0.0 if np.isnan(std_dev) else std_dev
         precision = 0.0 if np.isnan(precision) else precision
-        replicas = max(int(replicas) if not np.isnan(replicas) else 1, 1)
         noise_limited = False
         if std_dev > 0.0 or precision > 0.0:
             noise = np.hypot(std_dev, precision)
-            if std_dev > 0.0 and replicas > 1:
-                noise = max(noise, std_dev / np.sqrt(replicas))
             signal = max(abs(lo - ce), abs(hi - ce))
             if signal <= 2.0 * noise:
                 sensitive = False

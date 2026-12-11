@@ -55,12 +55,20 @@ def summary_tables(env_df: pd.DataFrame, agg_df: pd.DataFrame, present: list[str
 
 
 def heat_table(env_df: pd.DataFrame, reactor_info: dict) -> pd.DataFrame:
+    def num(value, spec: str) -> str:
+        return format(value, spec) if pd.notna(value) else "—"
+
+    def ratio(pct) -> str:
+        if pd.isna(pct):
+            return "—"
+        return f"{pct:.1f}%" if pct < 1e4 else "∞"
+
     return pd.DataFrame([{
         "Reactor": h["reactor"], "Volume (L)": f"{h['V_L']:.1f}",
-        "U (W/m²·K)": f"{h['U']:.0f}",
-        "A (m²)": f"{h['A_ht']:.3f}",
-        "Q_gen (W)": f"{h['Q_gen']:.1f}", "Q_cool (W)": f"{h['Q_cool']:.1f}",
-        "Q_gen/Q_cool (%)": f"{h['ratio_pct']:.1f}%" if h["ratio_pct"] < 1e4 else "∞",
+        "U (W/m²·K)": num(h["U"], ".0f"),
+        "A (m²)": num(h["A_ht"], ".3f"),
+        "Q_gen (W)": num(h["Q_gen"], ".1f"), "Q_cool (W)": num(h["Q_cool"], ".1f"),
+        "Q_gen/Q_cool (%)": ratio(h["ratio_pct"]),
         "Assessment": h["assessment"],
     } for h in scale_up.heat_summary_data(env_df, reactor_info)])
 

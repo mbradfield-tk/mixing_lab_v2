@@ -73,6 +73,7 @@ export function DatabaseTable({
         rows={rows}
         columns={cols}
         nameKey={nameKey}
+        ariaLabel={`${table.split("/")[0]} database`}
         editable={isAdmin}
         onEdit={(row, column, value) =>
           run(update.mutateAsync({ name: String(row[nameKey]), changes: { [column]: value } }), "Saved.")
@@ -81,7 +82,9 @@ export function DatabaseTable({
       />
       <p className="muted">
         {list.isFetching ? "Loading…" : `${rows.length} row${rows.length === 1 ? "" : "s"} shown.`}{" "}
-        {isAdmin ? "Click a cell to edit it; changes save immediately." : "Unlock the Admin panel to edit."}
+        {isAdmin
+          ? "Click a cell (or move to it with the arrow keys and press Enter) to edit it; changes save immediately."
+          : "Unlock the Admin panel to edit."}
       </p>
     </>
   );

@@ -8,6 +8,7 @@ import { AdminPanel, useIsAdmin } from "../components/Admin";
 import { AddForm, DatabaseTable, type Field } from "../components/Database";
 import { Switch } from "../components/Form";
 import { Fader, InstrumentPanel, Knob } from "../components/Instrument";
+import { Modal } from "../components/Modal";
 import { MultiSelect } from "../components/MultiSelect";
 import { NoticeBar, useNotice, type Notice } from "../components/Notice";
 import { Card, ErrorNote, PageTitle } from "../components/ui";
@@ -205,9 +206,15 @@ export function specGroups(
   return groups.filter((g) => g.items.length > 0);
 }
 
+/** Max volume, falling back to the working volume V_L when blank (as core.records.reactor_row). */
+export function maxVolume(row: Row): number {
+  const max = num(row.V_L_max);
+  return max > 0 ? max : num(row.V_L);
+}
+
 /** Headline facts on a vessel card; "–" where the database has no value. */
 export function cardFacts(row: Row): { label: string; value: string }[] {
-  const vMax = num(row.V_L_max);
+  const vMax = maxVolume(row);
   const impellers = num(row.impeller_count);
   return [
     { label: "Max volume", value: vMax > 0 ? `${formatG(vMax, 6, true)} L` : "–" },
@@ -219,7 +226,7 @@ export function cardFacts(row: Row): { label: string; value: string }[] {
 /** Mid working volume, else 70 % of brim-full (pages/vessel_database._default_fill_L). */
 export function defaultFill(row: Row, totalL: number): number {
   const lo = num(row.V_L_min);
-  const hi = num(row.V_L_max);
+  const hi = maxVolume(row);
   const value = lo > 0 && hi > 0 ? (lo + hi) / 2 : totalL * 0.7;
   return Math.round(value * 100) / 100;
 }
@@ -227,7 +234,7 @@ export function defaultFill(row: Row, totalL: number): number {
 /** Fill slider span: the vessel's min-max volume (0 / brim-full when missing); null without a usable span. */
 export function fillSliderRange(row: Row, totalL: number): [number, number] | null {
   const lo = num(row.V_L_min);
-  const hi = num(row.V_L_max);
+  const hi = maxVolume(row);
   const min = lo > 0 ? lo : 0;
   const max = hi > 0 ? hi : totalL;
   return max > min ? [min, max] : null;
@@ -236,7 +243,7 @@ export function fillSliderRange(row: Row, totalL: number): [number, number] | nu
 /** One status line: volume band first, then the liquid-level / impeller warning. */
 export function fillStatus(row: Row, fillL: number, res: Fill): string {
   const lo = num(row.V_L_min);
-  const hi = num(row.V_L_max);
+  const hi = maxVolume(row);
   if (lo > 0 && fillL < lo) return `🔴 Below Min Volume (${formatG(lo)} L)`;
   if (hi > 0 && fillL > hi) return `🔴 Above Max Volume (${formatG(hi)} L)`;
   if (res.level_warning_kind === "red") return "🔴 Liquid level is below the lowest impeller";
@@ -689,6 +696,7 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
       );
       setReview(null);
       await qc.invalidateQueries({ queryKey: ["table", "vessels"] });
+      for (const key of ["vessel-drawing", "vessel-fill", "vessel-media"]) void qc.invalidateQueries({ queryKey: [key] });
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 422)) setReview(null);
     } finally {
@@ -708,6 +716,23 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
     const rest = review.changes.slice(review.index).map((c) => c.id);
     void finish(review.file, [...review.accepted, ...rest]);
   }
+
+  function cancel() {
+    if (busy) return;
+    setReview(null);
+    notify({ kind: "info", text: "Import cancelled — no changes applied." });
+  }
+
+  // The file input that opened the review is disabled while it is open or a request runs, so the
+  // dialog cannot hand focus back itself: return it once the input is usable again.
+  const reviewed = useRef(false);
+  useEffect(() => {
+    if (review) reviewed.current = true;
+    else if (reviewed.current && !busy) {
+      reviewed.current = false;
+      if (!document.activeElement || document.activeElement === document.body) input.current?.focus();
+    }
+  }, [review, busy]);
 
   return (
     <Card title="Import / Export">
@@ -736,38 +761,29 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
       </div>
 
       {review && (
-        <div className="modal-backdrop">
-          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
-            <h2 id="import-title">Review Import Changes</h2>
-            <p className="muted">
-              Change {review.index + 1} of {review.changes.length}
-            </p>
-            <div className="change-desc">
-              <ReactMarkdown>{review.changes[review.index].desc}</ReactMarkdown>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="primary" disabled={busy} onClick={() => step(true)}>
-                ✅ Approve
-              </button>
-              <button type="button" disabled={busy} onClick={() => step(false)}>
-                ⏭️ Skip
-              </button>
-              <button type="button" disabled={busy} onClick={acceptAll}>
-                ⏩ Accept all remaining
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  setReview(null);
-                  notify({ kind: "info", text: "Import cancelled — no changes applied." });
-                }}
-              >
-                ✖️ Cancel import
-              </button>
-            </div>
+        <Modal labelledBy="import-title" onClose={cancel}>
+          <h2 id="import-title">Review Import Changes</h2>
+          <p className="muted" aria-live="polite">
+            Change {review.index + 1} of {review.changes.length}
+          </p>
+          <div className="change-desc">
+            <ReactMarkdown>{review.changes[review.index].desc}</ReactMarkdown>
           </div>
-        </div>
+          <div className="modal-actions">
+            <button type="button" className="primary" disabled={busy} onClick={() => step(true)}>
+              ✅ Approve
+            </button>
+            <button type="button" disabled={busy} onClick={() => step(false)}>
+              ⏭️ Skip
+            </button>
+            <button type="button" disabled={busy} onClick={acceptAll}>
+              ⏩ Accept all remaining
+            </button>
+            <button type="button" disabled={busy} onClick={cancel}>
+              ✖️ Cancel import
+            </button>
+          </div>
+        </Modal>
       )}
     </Card>
   );

@@ -57,6 +57,8 @@ h3 {
   border-bottom: 1px solid var(--border);
   font-weight: 700;
   font-size: 0.78rem;
+  line-height: 1.2;
+  text-align: center;
   color: var(--text);
   text-decoration: none;
 }
@@ -103,14 +105,6 @@ h3 {
   border-left-color: var(--primary);
   color: var(--primary);
   font-weight: 600;
-}
-
-.sidebar .external {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  color: var(--muted);
-  font-size: 0.7rem;
 }
 
 /* Content */
@@ -164,7 +158,7 @@ h3 {
 
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
   gap: 16px;
   align-items: stretch;
 }
@@ -187,7 +181,7 @@ details summary {
 /* Forms */
 .form-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 14px;
   margin: 8px 0;
 }
@@ -216,6 +210,42 @@ select:focus {
   border-color: var(--primary);
 }
 
+/* Keyboard focus: one clear ring on every control without an indicator of its own (text fields keep the
+   highlight above; the instrument knob, fader and LCD read-outs define theirs further down). */
+:where(a, button, summary, [tabindex]):focus-visible,
+select:focus-visible,
+input[type="checkbox"]:focus-visible,
+input[type="radio"]:focus-visible,
+input[type="file"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* The sidebar clips its overflow: draw the ring inside the item. */
+.sidebar :where(a, button):focus-visible {
+  outline-offset: -2px;
+}
+
+/* Joined buttons: lift the focused one so its neighbours do not cover the ring. */
+.tabs button:focus-visible,
+.segmented button:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* For screen readers only (e.g. the "copied" announcement). */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 .search {
   width: 100%;
   max-width: 520px;
@@ -241,8 +271,16 @@ th {
   background: #f2f3f5;
 }
 
-td.num {
+td.num,
+th.num {
   font-variant-numeric: tabular-nums;
+}
+
+/* Shared tables (components/ResultTable.tsx, DataTable.tsx): figures right-aligned under their header. */
+.num-align td.num,
+.num-align th.num,
+.num-align td.num input {
+  text-align: right;
 }
 
 .tex-display {
@@ -321,7 +359,7 @@ button.icon-btn {
 }
 
 .admin-row {
-  grid-template-columns: repeat(auto-fit, minmax(200px, 260px));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 260px));
   align-items: end;
 }
 
@@ -334,14 +372,40 @@ button.icon-btn {
   margin: 6px 0;
 }
 
+/* Wide tables scroll sideways; tall ones scroll inside the box under a header row that stays in view. */
 .table-scroll {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: min(75vh, 720px);
+  scroll-padding-top: 40px; /* a cell focused from the keyboard is not left under the header */
+}
+
+.table-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  /* Collapsed borders scroll away with the body: draw the header's rule on the cell itself. */
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+
+@media print {
+  .table-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+}
+
+/* "Download CSV" / "Copy table" under a table */
+.table-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
 }
 
 /* Always-visible horizontal scrollbar (Safari/WebKit otherwise hides overlay bars until scrolled). */
 .table-scroll::-webkit-scrollbar,
 .vessel-row::-webkit-scrollbar,
 .tex-display::-webkit-scrollbar {
+  width: 10px;
   height: 10px;
 }
 
@@ -360,6 +424,10 @@ button.icon-btn {
   border: 2px solid var(--border);
 }
 
+.table-scroll::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
 .data-table td {
   max-width: 320px;
   white-space: nowrap;
@@ -373,6 +441,12 @@ button.icon-btn {
 
 .data-table td.editable:hover {
   background: rgba(225, 37, 27, 0.05);
+}
+
+/* Keyboard grid (components/DataTable.tsx): the cell that has focus. */
+.data-table td:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .data-table td input {
@@ -396,6 +470,7 @@ button.icon-btn {
 
 .pager {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   font-size: 0.88rem;
@@ -412,7 +487,7 @@ tr.total td {
 
 table.narrow-table {
   width: auto;
-  min-width: 420px;
+  min-width: min(420px, 100%);
 }
 
 label.narrow {
@@ -540,7 +615,7 @@ label.narrow {
 
 .insight-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap: 12px;
   margin: 8px 0 12px;
 }
@@ -735,7 +810,7 @@ label.narrow {
 
 .stages {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 12px;
   list-style: none;
   padding: 0;
@@ -809,33 +884,6 @@ label.narrow {
   font-size: 1.25rem;
   font-weight: 700;
   color: var(--tone);
-}
-
-/* Vessel Assessment results: divided sections */
-.va-results h3 {
-  margin: 22px 0 6px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
-}
-
-.va-results h3:first-child {
-  margin-top: 4px;
-  padding-top: 0;
-  border-top: 0;
-}
-
-.va-results .insight-grid {
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-}
-
-.va-results .insight .muted {
-  font-size: 0.82rem;
-  margin-top: 2px;
-}
-
-.da-legend {
-  font-size: 0.82rem;
-  margin: -4px 0 4px;
 }
 
 .table-details {
@@ -1390,8 +1438,19 @@ label.narrow {
   cursor: grab;
 }
 
+.fader input[type="range"]:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
 .fader input[type="range"]:focus-visible::-webkit-slider-thumb {
   border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--primary);
+}
+
+.fader input[type="range"]:focus-visible::-moz-range-thumb {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--primary);
 }
 
 .lcd-row {
@@ -1542,7 +1601,7 @@ input.computed {
 .explore-bar > label,
 .explore-bar > .multi-select {
   flex: 0 1 340px;
-  min-width: 240px;
+  min-width: min(240px, 100%);
 }
 
 .explore-top {
@@ -1668,7 +1727,7 @@ input.computed {
 
 .vessel-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr));
   gap: 12px;
   margin: 8px 0 16px;
 }
@@ -1906,6 +1965,14 @@ input.computed {
   fill: inherit;
 }
 
+.vessel-schematic .schem-inline-label {
+  font-weight: 700;
+  stroke: #fff;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  pointer-events: none;
+}
+
 .schem-impeller:hover {
   filter: drop-shadow(0 0 2px rgba(225, 37, 27, 0.6));
 }
@@ -1989,7 +2056,7 @@ input.computed {
 
 .summary-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -2004,7 +2071,7 @@ input.computed {
 
 .phase-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -2103,6 +2170,8 @@ label.switch input:checked::after {
 
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .segmented button {
@@ -2176,16 +2245,92 @@ button.link-btn {
   align-items: stretch;
 }
 
-.va-top > .media-box {
+.va-media {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: stretch;
+}
+
+@media (max-width: 1100px) {
+  .va-media {
+    grid-template-columns: 1fr;
+  }
+}
+
+.va-media > .media-box {
+  margin: 0;
   display: flex;
   flex-direction: column;
 }
 
-.va-top > .media-box > .vessel-media,
-.va-top > .media-box > .placeholder {
+.va-media > .media-box > .vessel-media,
+.va-media > .media-box > .placeholder {
   flex: 1 1 auto;
   height: 0;
   min-height: 260px;
+}
+
+/* Compact cross-section beside the 3D model, filling its pane */
+.va-schematic {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.va-schematic .schematic-figure {
+  flex: 1 1 auto;
+}
+
+.va-schematic .vessel-schematic {
+  flex: 1 1 auto;
+  height: 0;
+  min-height: 260px;
+  max-height: none;
+}
+
+/* Results sheet: the Vessels spec-sheet layout with notes and tone-coloured statuses */
+.result-sheet .spec-group h4 {
+  flex-basis: 130px;
+}
+
+.result-sheet .spec-body {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.result-sheet .spec-group dt {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.result-sheet .spec-group dd[class*="tone-"] {
+  color: var(--tone);
+}
+
+.result-sheet .spec-group dd.spec-hint {
+  margin-top: 2px;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.result-sheet .spec-body > p,
+.result-sheet .spec-body > details {
+  margin: 8px 0 0;
+  font-size: 0.82rem;
+}
+
+.result-sheet .spec-body > details > summary {
+  font-size: 0.88rem;
+  color: var(--secondary);
+}
+
+.va-compute-status {
+  min-height: 1.5em;
+  scroll-margin-top: 80px;
 }
 
 .vessel-row {
@@ -2234,6 +2379,11 @@ button.link-btn {
   max-height: 85vh;
   overflow-y: auto;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
+}
+
+/* The dialog itself takes focus when it opens (components/Modal.tsx); the backdrop already marks it. */
+.modal:focus {
+  outline: none;
 }
 
 .change-desc code {
@@ -2477,6 +2627,203 @@ button.link-btn {
   line-height: 1;
 }
 
+/* Narrow screens (components/Layout.tsx): the sidebar becomes a drawer opened from a top bar. */
+.topbar,
+.nav-backdrop {
+  display: none;
+}
+
+.menu-btn path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    flex-direction: column;
+  }
+
+  /* Above the page and its toasts, below modal dialogs. */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 12;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 48px;
+    padding: 0 8px;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    font-weight: 700;
+  }
+
+  .topbar img {
+    width: 28px;
+    height: 28px;
+  }
+
+  .menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-color: transparent;
+    background: none;
+  }
+
+  .nav-backdrop {
+    display: block;
+    position: fixed;
+    inset: 48px 0 0;
+    z-index: 13;
+    background: rgba(0, 0, 0, 0.35);
+  }
+
+  /* Hidden (and out of the Tab order) until the menu button opens it. */
+  .sidebar {
+    position: fixed;
+    top: 48px;
+    bottom: 0;
+    left: 0;
+    z-index: 14;
+    width: min(280px, 86vw);
+    height: auto;
+    padding: 4px 0 8px;
+    box-shadow: 4px 0 16px rgba(0, 0, 0, 0.2);
+    visibility: hidden;
+    transform: translateX(-105%);
+    transition: transform 0.2s ease, visibility 0.2s;
+  }
+
+  .sidebar.open {
+    visibility: visible;
+    transform: none;
+  }
+
+  /* The top bar carries the brand; "Home" is the first item of the list. */
+  .sidebar .brand {
+    display: none;
+  }
+
+  .sidebar ul {
+    margin: 0;
+  }
+
+  .sidebar li a {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 9px 16px;
+    font-size: 0.92rem;
+    text-align: left;
+  }
+
+  .sidebar li a img {
+    flex: none;
+    width: 26px;
+    height: 26px;
+  }
+
+  .theme-toggle {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    width: calc(100% - 32px);
+    margin: 8px 16px 4px;
+    padding: 12px 0 8px;
+    font-size: 0.92rem;
+  }
+
+  .theme-toggle .theme-icon {
+    width: 26px;
+    text-align: center;
+  }
+
+  .content {
+    padding: 12px 14px 40px;
+  }
+
+  .card {
+    padding: 10px 14px;
+  }
+
+  .notice {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    max-width: none;
+  }
+
+  /* Keep sticky bars and jump targets clear of the top bar. */
+  .eq-toolbar {
+    top: 48px;
+  }
+
+  .eq-section,
+  .eq-entry {
+    scroll-margin-top: 112px;
+  }
+
+  #vessel-explorer {
+    scroll-margin-top: 60px;
+  }
+
+  .va-compute-status {
+    scroll-margin-top: 128px;
+  }
+}
+
+@media (max-width: 900px) and (prefers-reduced-motion: reduce) {
+  .sidebar {
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .search-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-row .grow {
+    grid-column: 1 / -1;
+  }
+
+  .form-row.three {
+    grid-template-columns: 1fr;
+  }
+
+  /* Knobs side by side above the rest of the controls */
+  .instrument-controls {
+    flex-direction: column;
+  }
+
+  .instrument-knobs {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .instrument-knobs .instrument {
+    flex: 1 1 130px;
+    width: auto;
+  }
+
+  .instrument-rest {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 480px) {
+  /* The stat grid is a single column here: a two-column span would add a second, overflowing one. */
+  .stat-wide {
+    grid-column: 1 / -1;
+  }
+}
+
 /* Dark theme: <html data-theme="dark"> (src/theme.ts). Variables first, then hard-coded light surfaces. */
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -2504,7 +2851,7 @@ button.link-btn {
   color: var(--text);
 }
 
-:root[data-theme="dark"] :where(.lcd input, .lcd-select select, button.icon-btn, button.link-btn) {
+:root[data-theme="dark"] :where(.lcd input, .lcd-select select, button.icon-btn, button.link-btn, button.th-sort) {
   background: transparent;
 }
 
@@ -2625,4 +2972,116 @@ button.link-btn {
 :root[data-theme="dark"] .vessel-schematic,
 :root[data-theme="dark"] .molecule-formula {
   color-scheme: light;
+}
+
+/* ---- Inline validation ---- */
+.field-error {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #b42318;
+}
+
+.prop-table tr.prop-invalid input,
+.prop-table tr.prop-invalid select,
+input[aria-invalid="true"],
+select[aria-invalid="true"] {
+  border-color: #b42318;
+  box-shadow: 0 0 0 1px #b42318;
+}
+
+.prop-table tr.prop-invalid th[scope="row"] { color: #b42318; }
+
+.field-note {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+:root[data-theme="dark"] .field-error,
+:root[data-theme="dark"] .prop-table tr.prop-invalid th[scope="row"] { color: #f97066; }
+:root[data-theme="dark"] .prop-table tr.prop-invalid input,
+:root[data-theme="dark"] .prop-table tr.prop-invalid select,
+:root[data-theme="dark"] input[aria-invalid="true"],
+:root[data-theme="dark"] select[aria-invalid="true"] {
+  border-color: #f97066;
+  box-shadow: 0 0 0 1px #f97066;
+}
+
+/* ---- Verdict findings and the results-sheet symbol legend ---- */
+.verdict-findings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.25rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.sheet-legend { margin-top: 0.75rem; font-size: 0.8rem; }
+.sheet-legend > summary { cursor: pointer; color: var(--muted); }
+
+.sheet-legend dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr));
+  gap: 0.15rem 1.5rem;
+  margin: 0.5rem 0 0;
+}
+
+.sheet-legend dl > div { display: flex; gap: 0.5rem; }
+.sheet-legend dt { min-width: 4.5rem; font-weight: 700; }
+.sheet-legend dd { margin: 0; color: var(--muted); }
+
+.case-loaded {
+  align-self: center;
+  max-width: 22rem;
+  overflow: hidden;
+  font-size: 0.8rem;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instrument-note {
+  max-width: 11rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #b54708;
+  text-align: center;
+}
+
+:root[data-theme="dark"] .instrument-note { color: #fdb022; }
+
+/* Operating point the results were computed for (under the Results heading) */
+.op-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0 0 0.9rem;
+  font-size: 0.85rem;
+}
+
+.op-summary > div { display: flex; gap: 0.4rem; align-items: baseline; }
+.op-summary dt { color: var(--muted); }
+.op-summary dd { margin: 0; font-weight: 600; }
+
+/* Button-gated calculations (Bourne Protocol, Reaction Sensitivity) */
+.run-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+}
+
+.run-bar:empty { display: none; }
+.run-bar > p { margin: 0; flex: 1 1 18rem; }
+
+.result-box.is-stale,
+.is-stale-block {
+  opacity: 0.55;
 }

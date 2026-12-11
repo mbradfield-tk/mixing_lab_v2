@@ -26,6 +26,12 @@ export interface Inputs {
   dImp: string;
   Np: string;
   Nq: string;
+  /** Jacket wall and lining (needed for U): blank until recorded for the vessel or entered. */
+  wallMaterial: string;
+  wallThickness: string;
+  lined: boolean;
+  liningMaterial: string;
+  liningThickness: string;
   fluid: string;
   rho: string;
   mu: string;
@@ -73,10 +79,15 @@ export const INITIAL: Inputs = {
   simulateFilling: false,
   feedDiam: "3",
   feedLocation: "bulk",
-  dTank: "0.1",
-  dImp: "0.05",
+  dTank: "",
+  dImp: "",
   Np: "1.27",
   Nq: "0.79",
+  wallMaterial: "",
+  wallThickness: "",
+  lined: false,
+  liningMaterial: "",
+  liningThickness: "",
   fluid: "Water",
   rho: "997",
   mu: "0.00089",
@@ -170,9 +181,32 @@ export function buildRequest(i: Inputs): { request: PointRequest } | { error: st
   if (i.fed) required.push(["Feed pipe ID", i.feedDiam], ["Dosing temperature", i.feedT]);
   if (i.gas && i.gasTransfer === "sparging") required.push(["v_s", i.vs]);
   if (i.gas && i.gasTransfer !== "sparging") required.push(["C*", i.cStar]);
+  if (!i.reactor) return { error: "Select a vessel." };
+  // No default diameters: a vessel without them needs the user's values.
+  for (const [name, v] of [["tank diameter", i.dTank], ["impeller diameter", i.dImp]] as const)
+    if (v.trim() === "")
+      return { error: `The ${name} of ${i.reactor} is not recorded — enter it under “Vessel geometry and wall”.` };
   const bad = required.find(([, v]) => !Number.isFinite(n(v)));
   if (bad) return { error: `Enter a number for ${bad[0]}.` };
-  if (!i.reactor) return { error: "Select a vessel." };
+  const positive: [string, string][] = [
+    ["Agitation speed", i.N], ["Fill volume", i.V], ["D_tank", i.dTank], ["D_imp", i.dImp], ["Np", i.Np],
+    ["Nq", i.Nq], ["ρ", i.rho], ["μ", i.mu], ["D_mol", i.dmol],
+  ];
+  positive.push(["Pressure", i.P]);
+  if (i.solids) positive.push(["ρ_p", i.rhoP], ["d50", i.d50], ["φ", i.phi], ["Zwietering S", i.szw], ["GMB z", i.gmbZ], ["C/D", i.cd]);
+  if (i.fed) positive.push(["Feed pipe ID", i.feedDiam]);
+  // Wall data: blank = not available (U is then not calculated); anything typed must be usable.
+  const typed = (v: string) => v.trim() !== "";
+  if (typed(i.wallThickness)) positive.push(["Wall thickness", i.wallThickness]);
+  if (i.lined && typed(i.liningThickness)) positive.push(["Lining thickness", i.liningThickness]);
+  const nonPositive = positive.find(([, v]) => !(n(v) > 0));
+  if (nonPositive) return { error: `${nonPositive[0]} must be greater than 0.` };
+  const nonNegative: [string, string][] = [];
+  if (!noReaction) nonNegative.push(["k", i.k], ["C0", i.c0], ["t_rxn", i.trxn]);
+  if (i.gas) nonNegative.push(i.gasTransfer === "sparging" ? ["v_s", i.vs] : ["C*", i.cStar]);
+  const negative = nonNegative.find(([, v]) => n(v) < 0);
+  if (negative) return { error: `${negative[0]} cannot be negative.` };
+  if (i.solids && n(i.phi) > 1) return { error: "φ cannot be greater than 1." };
   const loading = toG100(n(i.xWt), i.loadingBasis);
   if (i.solids && !Number.isFinite(loading)) return { error: "Solids loading must be ≥ 0 (and below 100 wt-%)." };
 
@@ -223,9 +257,32 @@ export function buildRequest(i: Inputs): { request: PointRequest } | { error: st
           }
         : null,
       heat: { T_process_C: n(i.T), T_coolant_C: n(i.Tcool), htm: i.htm || null, v_jacket_m_s: 1, d_hyd_jacket_m: 0.05 },
-      geometry: { D_tank_m: n(i.dTank), D_imp_m: n(i.dImp), Np: n(i.Np), Nq: n(i.Nq) },
+      geometry: {
+        D_tank_m: n(i.dTank),
+        D_imp_m: n(i.dImp),
+        Np: n(i.Np),
+        Nq: n(i.Nq),
+        // The page shows the complete wall data (loaded from the vessel record, then editable):
+        // a blank entry is missing - never re-read from the record - and U is not calculated.
+        wall_from_record: false,
+        wall_material: i.wallMaterial || null,
+        wall_thickness_mm: typed(i.wallThickness) ? n(i.wallThickness) : null,
+        lined: i.lined,
+        lining_material: i.lined ? i.liningMaterial || null : null,
+        lining_thickness_mm: i.lined && typed(i.liningThickness) ? n(i.liningThickness) : null,
+      },
     },
   };
+}
+
+/** What U still needs for this vessel: wall material / thickness and, if lined, the lining's. */
+export function jacketDataMissing(i: Inputs): string[] {
+  const missing: string[] = [];
+  if (!i.wallMaterial) missing.push("wall material");
+  if (!(n(i.wallThickness) > 0)) missing.push("wall thickness");
+  if (i.lined && !i.liningMaterial) missing.push("lining material");
+  if (i.lined && !(n(i.liningThickness) > 0)) missing.push("lining thickness");
+  return missing;
 }
 
 export type FillingRequest = Schemas["FillingRequest"];
@@ -286,6 +343,7 @@ export const isDamkohler = (field: string) => field.startsWith("Da_");
  * batch scenario when the reaction releases or absorbs heat; null when nothing heats the batch.
  */
 export function buildTemperature(i: Inputs, point: PointRequest): TemperatureRequest | null {
+  if (jacketDataMissing(i).length) return null; // no U, so no temperature profile
   if (i.fed && n(i.dosingTime) > 0 && n(i.dosingAmount) > 0)
     return { point, dosing_time_h: n(i.dosingTime), dosing_amount_L: n(i.dosingAmount) };
   if (point.reaction && point.reaction.dH_kJ_mol) return { point };
@@ -556,4 +614,67 @@ export function flowRegimeNp(re: number | null | undefined, np: number | null | 
   if (re < 10) return { label, value: "Laminar", tone: "critical", hint: `Re < 10 · ${limit}` };
   if (re < reTurb) return { label, value: "Transitional", tone: "warning", hint: `Re < ${limit}` };
   return { label, value: "Turbulent", tone: "ok", hint: `Re ≥ ${limit}` };
+}
+
+type TableRow = Record<string, unknown>;
+
+export interface VerdictFinding {
+  label: string;
+  status: string;
+  tone: Tone;
+}
+
+export interface Verdict {
+  tone: Tone;
+  title: string;
+  findings: VerdictFinding[];
+}
+
+const ICONS = /^\s*(🔴|🟡|⚠️|🟢|✅|⚪)\s*/u;
+const severity = (t: Tone) => (t === "critical" ? 3 : t === "warning" ? 2 : t === "unknown" ? 1 : 0);
+
+/**
+ * Headline of a Vessel Assessment: the worst of the Damköhler regimes, the solids suspension
+ * state and the heat balance, with one line per finding.
+ *
+ * Only the phases selected for the case count: the gas-liquid Damköhler number (reported for the
+ * free surface even without a gas phase) and the solid-liquid one are left out unless that
+ * phase is part of the process.
+ */
+export function assessmentVerdict(
+  tables: { damkohler: TableRow[]; solids: TableRow[]; heat: TableRow[] },
+  { solids, gas }: { solids: boolean; gas: boolean },
+): Verdict {
+  const findings: VerdictFinding[] = [];
+  const phaseOf: Record<string, boolean> = { Da_GL: gas, Da_SL: solids };
+  for (const r of tables.damkohler) {
+    if (phaseOf[String(r["Damköhler"])] === false) continue;
+    const regime = String(r.Regime ?? "");
+    const tone: Tone = regime.includes("🔴") ? "critical" : regime.includes("🟡") ? "warning" : regime.includes("🟢") ? "ok" : "info";
+    const name = String(r.Type ?? "").replace(/\s*\([^()]*\)\s*$/, "").split(" — ")[0];
+    findings.push({ label: name, status: `${regime.replace(ICONS, "")} (${String(r["Damköhler"])} = ${String(r.Value)})`, tone });
+  }
+  const value = (rows: TableRow[], parameter: string) => String(rows.find((r) => r.Parameter === parameter)?.Value ?? "");
+  if (solids) {
+    const state = value(tables.solids, "Suspension state");
+    if (state) findings.push({ label: "Solids suspension", status: state.split(" - ")[0], tone: suspensionTone(state) });
+  }
+  const balance = value(tables.heat, "Balance");
+  if (balance)
+    findings.push({
+      label: "Heat removal",
+      status: balance.replace(ICONS, "").replace(/\s*\([^()]*\)\s*$/, ""),
+      tone: /not assessed/i.test(balance) ? "unknown" : heatBalanceTone(balance),
+    });
+
+  const worst = findings.reduce<Tone>((w, f) => (severity(f.tone) > severity(w) ? f.tone : w), "ok");
+  const names = (tone: number) => findings.filter((f) => severity(f.tone) === tone).map((f) => f.label.toLowerCase());
+  const list = (items: string[]) => items.join(items.length > 2 ? ", " : " and ");
+  let title: string;
+  if (!findings.length) title = "Hydrodynamic assessment only — no reaction, solids or heat load to judge";
+  else if (severity(worst) === 3) title = `Limiting at this operating point: ${list(names(3))}`;
+  else if (severity(worst) === 2) title = `Watch: ${list(names(2))}`;
+  else if (severity(worst) === 1) title = `Not fully assessed: ${list(names(1))}`;
+  else title = "No mixing, suspension or heat-removal limitation at this operating point";
+  return { tone: findings.length ? worst : "info", title, findings };
 }

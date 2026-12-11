@@ -54,8 +54,13 @@ describe("sweep defaults (core.heat_transfer.sweep_range_defaults)", () => {
 });
 
 describe("buildBody", () => {
+  const FILLED = {
+    ...INITIAL, reactor: "R", htm: "Water", nusselt: "N", d_tank: "0.1", d_imp: "0.05", a_ht: "0.01",
+    wallMaterial: "stainless steel", wall_k: "16", wall_thickness_mm: "5", liningMaterial: "None",
+  };
+
   it("sends every editable value as an override", () => {
-    const r = buildBody({ ...INITIAL, reactor: "R", htm: "Water", nusselt: "N" });
+    const r = buildBody(FILLED);
     if (!("body" in r)) throw new Error(r.error);
     expect(r.body.rho_kg_m3).toBe(997);
     expect(r.body.lining_thickness_mm).toBe(0);
@@ -63,7 +68,25 @@ describe("buildBody", () => {
   });
 
   it("reports the first unusable number", () => {
-    expect(buildBody({ ...INITIAL, reactor: "R", wall_k: "" })).toEqual({ error: "Enter a number for Wall k." });
+    expect(buildBody({ ...FILLED, rho: "" })).toEqual({ error: "Enter a number for rho." });
+    expect(buildBody({ ...FILLED, n_rpm: "0" })).toEqual({ error: "N must be greater than 0." });
+    expect(buildBody({ ...FILLED, fouling: "-1" })).toEqual({ error: "Fouling cannot be negative." });
     expect(buildBody(INITIAL)).toEqual({ error: "Select a reactor." });
+  });
+
+  it("never assumes geometry, wall or lining data: names what the vessel record lacks", () => {
+    expect(buildBody({ ...FILLED, d_imp: "", wall_thickness_mm: "" })).toEqual({
+      error: "U is not calculated: enter the impeller diameter, wall thickness — not recorded for this vessel.",
+    });
+    const lined = { ...FILLED, liningMaterial: "glass", lining_k: "1", lining_thickness_mm: "" };
+    expect(buildBody(lined)).toEqual({
+      error: "U is not calculated: enter the lining thickness — not recorded for this vessel.",
+    });
+    const ok = buildBody({ ...lined, lining_thickness_mm: "1.5" });
+    expect("body" in ok && ok.body.lining_thickness_mm).toBe(1.5);
+    // A leftover lining thickness is ignored once the vessel is unlined.
+    const unlined = buildBody({ ...lined, liningMaterial: "None", lining_thickness_mm: "1.5" });
+    expect("body" in unlined && [unlined.body.lining_k_W_mK, unlined.body.lining_thickness_mm]).toEqual([0, 0]);
+    expect(buildBody({ ...FILLED, liningMaterial: "" })).toHaveProperty("error");
   });
 });

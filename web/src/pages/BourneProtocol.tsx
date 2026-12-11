@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { api, postForFile, unwrap, type Schemas } from "../api/client";
 import { CaseBar } from "../components/CaseBar";
 import { Chart } from "../components/Chart";
@@ -14,13 +14,13 @@ import { PropertyTable } from "../components/PropertyTable";
 import { ResultTable } from "../components/ResultTable";
 import { Card, ErrorNote, PageTitle } from "../components/ui";
 import { VesselViewer, type VesselMedia } from "../components/VesselViewer";
-import { useDebounced } from "../hooks";
-import { usePageRef, usePageState } from "../state/pageState";
+import { useSequence } from "../hooks";
+import { mergeKnown, usePageRef, usePageState, type CaseFile } from "../state/pageState";
 import { downloadBlob, sliderStep } from "./assessment/model";
 import {
   CENTRE_MODES, FEED_BASES, INITIAL, STATUS_LABEL, STATUS_TONE, TEST_TITLES, blankKpi, buildPlan, completeKpis,
   dominantTone, kpiStatus, kpiWarning, mirrorKpis, nextVolume, parse, round3, seedKpi, testKey, testScope, testStages,
-  type Inputs, type KpiRow, type TestNo,
+  type Inputs, type KpiRow, type PlanBody, type TestNo,
 } from "./bourne/model";
 
 type AssessResult = Schemas["BourneAssessResult"];
@@ -156,8 +156,8 @@ function KpiEditor({
   onChange: (rows: KpiRow[]) => void;
 }) {
   const edit = (k: number, patch: Partial<KpiRow>) => onChange(rows.map((r, j) => (j === k ? { ...r, ...patch } : r)));
-  const fields: (keyof KpiRow)[] = ["low", "centre", "high", "stdDev", "replicates"];
-  const heads = [...columns, "Std dev", "Replicates"];
+  const fields: (keyof KpiRow)[] = ["low", "centre", "high", "stdDev"];
+  const heads = [...columns, "Std dev"];
   return (
     <div className="table-scroll">
       <datalist id={`bp-metrics-${test}`}>
@@ -223,11 +223,13 @@ export function BourneProtocol() {
   const [inputs, setInputs] = usePageState<Inputs>("inputs", INITIAL);
   const set = (patch: Partial<Inputs>) => setInputs((i) => ({ ...i, ...patch }));
   const [project, setProject] = usePageState<Project>("project", { projectName: "", step: "", unitOperation: "", processVersion: "" });
-  const [started, setStarted] = usePageState("started", false);
   const [kpis, setKpis] = usePageState<Record<TestNo, KpiRow[]>>("kpis", () => ({ 1: [seedKpi()], 2: [seedKpi()], 3: [seedKpi()] }));
   const [results, setResults] = usePageState<Partial<Record<TestNo, Assessed>>>("results", {});
   const [limits, setLimits] = usePageState<Schemas["BourneDefaults"]["reactor_limits"] | null>("limits", null);
   const [vRange, setVRange] = usePageState<[number, number] | null>("vRange", null);
+  const [started, setStarted] = usePageState("started", false);
+  // The vessel record has no impeller diameter: the user enters it (it is never assumed).
+  const [needsDImp, setNeedsDImp] = usePageState("needsDImp", false);
 
   const options = useQuery({ queryKey: ["options"], queryFn: async () => unwrap(await api.GET("/api/v1/options")) });
   const bourneOptions = useQuery({
@@ -239,11 +241,48 @@ export function BourneProtocol() {
   const metrics = bourneOptions.data?.response_metrics ?? [];
   const units = bourneOptions.data?.units ?? [];
 
-  async function loadReactor(name: string) {
+  // ``imported`` (a case file's inputs) is applied together with the vessel's volume range, so
+  // the fader does not clamp it to the previously selected vessel's range.
+  const begin = useSequence();
+  async function loadReactor(name: string, imported?: Inputs) {
+    const current = begin("reactor");
     const d = unwrap(await api.GET("/api/v1/bourne/defaults/{name}", { params: { path: { name } } }));
-    set({ reactor: name, V_L: String(round3(d.V_L)), rpmCentre: String(d.centre_rpm) });
+    if (!current()) return;
     setLimits(d.reactor_limits);
     setVRange([d.V_L_range[0], d.V_L_range[1]]);
+    setNeedsDImp(d.D_imp_m == null);
+    if (imported) setInputs(imported);
+    else set({ reactor: name, V_L: String(round3(d.V_L)), rpmCentre: String(d.centre_rpm), dImp: "" });
+  }
+
+  /** Restores a case: the system, the project and the KPI responses (verdicts are re-assessed). */
+  async function importCase(file: CaseFile) {
+    const next = mergeKnown(INITIAL, file.inputs);
+    next.volumes = next.volumes.filter((v) => typeof v === "string");
+    setProject((p) => mergeKnown(p, file.project));
+    const saved = file.kpis as Partial<Record<string, unknown>> | undefined;
+    const rows = (n: TestNo): KpiRow[] => {
+      const list = Array.isArray(saved?.[n]) ? (saved[n] as unknown[]) : [];
+      const merged = list.map((r) => mergeKnown(blankKpi(), r));
+      return merged.length ? merged : [seedKpi()];
+    };
+    setKpis({ 1: rows(1), 2: rows(2), 3: rows(3) });
+    setResults({});
+    setPlanRun(null);
+    setStarted(false);
+    initialised.current = true;
+    if (!next.reactor) {
+      setInputs(next);
+      return;
+    }
+    try {
+      await loadReactor(next.reactor, next);
+    } catch (e) {
+      setInputs(next);
+      throw e;
+    }
+    if (file.kpis)
+      return "Its KPI responses were restored: click Start Protocol, then Assess for each test, to see the verdicts again.";
   }
   const report = (p: Promise<unknown>) => void p.catch((e: Error) => setNotice({ kind: "error", text: e.message }));
 
@@ -268,27 +307,30 @@ export function BourneProtocol() {
     enabled: !!inputs.reactor,
   });
 
-  // --- plan tables (both tabs) --------------------------------------------------
-  const built = buildPlan(inputs);
+  // --- plan tables (both tabs): calculated only when the user asks ---------------
+  const built = useMemo(() => buildPlan(inputs, needsDImp), [inputs, needsDImp]);
   const body = "body" in built ? built.body : null;
-  const planBody = useDebounced(body, 300);
-  const planWanted = !!planBody && (started || tab === "Plan");
-  const plan = useQuery({
-    queryKey: ["bourne-plan", planBody],
-    queryFn: async () => unwrap(await api.POST("/api/v1/bourne/plan/tables", { body: planBody! })),
-    enabled: planWanted,
-    placeholderData: (prev) => prev,
+  type Plan = { key: string; tables: Schemas["BournePlanTables"]; chart: Schemas["ChartResult"]["figures"][string] | null };
+  const [planRun, setPlanRun] = usePageState<Plan | null>("plan", null);
+  const calcPlan = useMutation({
+    mutationFn: async (request: PlanBody): Promise<Plan> => {
+      const tables = unwrap(await api.POST("/api/v1/bourne/plan/tables", { body: request }));
+      const chart = tables.has_speed_plan
+        ? unwrap(
+            await api.POST("/api/v1/charts/{kind}", { params: { path: { kind: "bourne-speed-plan" } }, body: request }),
+          ).figures.speed_plan
+        : null;
+      return { key: JSON.stringify(request), tables, chart };
+    },
+    onSuccess: (plan) => {
+      setPlanRun(plan);
+      setNotice({ kind: "success", text: "Test conditions calculated for the current inputs." });
+    },
+    onError: (e: Error) => setNotice({ kind: "error", text: e.message }),
   });
-  const chart = useQuery({
-    queryKey: ["bourne-speed-plan", planBody],
-    queryFn: async () =>
-      unwrap(
-        await api.POST("/api/v1/charts/{kind}", { params: { path: { kind: "bourne-speed-plan" } }, body: planBody! }),
-      ).figures.speed_plan,
-    enabled: started && !!planBody && !!plan.data?.has_speed_plan,
-  });
-  const tables = plan.data;
-  const planStale = !!tables && JSON.stringify(planBody) !== JSON.stringify(body);
+  const tables = planRun?.tables;
+  // The conditions on screen belong to the inputs of the last calculation, not to later edits.
+  const planStale = !!planRun && planRun.key !== (body ? JSON.stringify(body) : null);
 
   // --- assessments ---------------------------------------------------------------
   function valid(n: TestNo): Assessed | null {
@@ -384,7 +426,7 @@ export function BourneProtocol() {
         unit="L"
       />
     ) : (
-      <NumberField label="Working volume (L)" value={inputs.V_L} onChange={(V_L) => set({ V_L })} />
+      <NumberField label="Working volume (L)" value={inputs.V_L} rule="positive" onChange={(V_L) => set({ V_L })} />
     );
   const operatingPanel = (
     <InstrumentPanel title="Operating point">
@@ -410,6 +452,7 @@ export function BourneProtocol() {
                 label: "Centre EDR ε̄",
                 unit: "W/kg",
                 value: inputs.pmCentre,
+                positive: true,
                 disabled: inputs.centreMode !== "custom_pm",
                 onChange: (pmCentre) => set({ pmCentre }),
               },
@@ -417,6 +460,7 @@ export function BourneProtocol() {
                 label: "Centre stir speed",
                 unit: "RPM",
                 value: inputs.rpmCentre,
+                positive: true,
                 disabled: inputs.centreMode !== "custom_rpm",
                 onChange: (rpmCentre) => set({ rpmCentre }),
               },
@@ -433,7 +477,7 @@ export function BourneProtocol() {
           {
             title: "Feed",
             rows: [
-              { label: "Total feed volume", unit: "mL", value: inputs.feedVolume, onChange: (feedVolume) => set({ feedVolume }) },
+              { label: "Total feed volume", unit: "mL", value: inputs.feedVolume, positive: true, onChange: (feedVolume) => set({ feedVolume }) },
               {
                 label: "Define by",
                 value: inputs.feedBasis,
@@ -444,6 +488,7 @@ export function BourneProtocol() {
                 label: "Feed rate",
                 unit: "mL/min",
                 value: inputs.feedRate,
+                positive: true,
                 disabled: inputs.feedBasis !== "rate",
                 onChange: (feedRate) => set({ feedRate }),
               },
@@ -451,6 +496,7 @@ export function BourneProtocol() {
                 label: "Feed time",
                 unit: "min",
                 value: inputs.feedTime,
+                positive: true,
                 disabled: inputs.feedBasis !== "time",
                 onChange: (feedTime) => set({ feedTime }),
               },
@@ -467,18 +513,64 @@ export function BourneProtocol() {
           {
             title: "Local dissipation ratio ε_loc/ε_avg",
             rows: [
-              { label: "Surface", unit: "–", value: inputs.surface, onChange: (surface) => set({ surface }) },
-              { label: "Mid", unit: "–", value: inputs.mid, onChange: (mid) => set({ mid }) },
-              { label: "Impeller", unit: "–", value: inputs.impeller, onChange: (impeller) => set({ impeller }) },
+              { label: "Surface", unit: "–", value: inputs.surface, positive: true, onChange: (surface) => set({ surface }) },
+              { label: "Mid", unit: "–", value: inputs.mid, positive: true, onChange: (mid) => set({ mid }) },
+              { label: "Impeller", unit: "–", value: inputs.impeller, positive: true, onChange: (impeller) => set({ impeller }) },
             ],
           },
         ]}
       />
     </div>
   );
-  const inputError = "error" in built ? <p className="stale-note">{built.error}</p> : null;
+  const inputError = (
+    <>
+      {needsDImp && (
+        <NumberField
+          label="Impeller diameter D_imp (m) — not recorded for this vessel"
+          value={inputs.dImp}
+          rule="positive"
+          onChange={(dImp) => set({ dImp })}
+        />
+      )}
+    </>
+  );
+  const planStatus =
+    "error" in built ? (
+      <p className="stale-note">⚠️ {built.error}</p>
+    ) : calcPlan.isError ? (
+      <ErrorNote error={calcPlan.error} />
+    ) : planStale ? (
+      <p className="stale-note">
+        ⚠️ Inputs changed — the test conditions shown are for the previous inputs. Click <em>Update test conditions</em>.
+      </p>
+    ) : null;
+  /** The button that (re)calculates the test conditions; ``start`` also opens the protocol. */
+  const planBar = (start = false) => {
+    const opening = start && !started;
+    return (
+      <div className="run-bar">
+        <button
+          type="button"
+          className={`compute-btn ${opening || !planRun || planStale ? "primary" : "done"}`}
+          disabled={!body || calcPlan.isPending}
+          onClick={() => {
+            if (!body) return;
+            if (opening) setStarted(true);
+            // Starting with conditions that are already current (from the Plan tab) needs no recalculation.
+            if (!opening || !planRun || planStale) calcPlan.mutate(body);
+            else setNotice({ kind: "success", text: "Protocol started." });
+          }}
+        >
+          {calcPlan.isPending ? "Calculating…" : opening ? "Start Protocol" : planRun ? "Update test conditions" : "Calculate test conditions"}
+        </button>
+        {planStatus}
+      </div>
+    );
+  };
+  // Beside each test's own inputs: only when there is something to (re)calculate or fix.
+  const planUpdate = !planRun || planStale || "error" in built ? planBar() : null;
   const conditions = (rows: Schemas["BournePlanTables"]["test1"] | undefined, csvName: string) =>
-    rows ? <ResultTable rows={rows} csvName={csvName} stale={planStale} /> : plan.isFetching ? <p className="muted">Calculating…</p> : null;
+    rows ? <ResultTable rows={rows} csvName={csvName} stale={planStale} /> : calcPlan.isPending ? <p className="muted">Calculating…</p> : null;
   const test1Conditions = (
     <>
       {tables?.test1_speed_warning && (
@@ -502,7 +594,13 @@ export function BourneProtocol() {
       <>
         <KpiEditor test={n} rows={kpis[n]} columns={columns(n)} metrics={metrics} units={units} onChange={(rows) => setKpis((k) => ({ ...k, [n]: rows }))} />
         <p>
-          <button type="button" className="primary" disabled={assess.isPending} onClick={() => onAssess(n)}>
+          <button
+            type="button"
+            className="primary"
+            disabled={assess.isPending || !planRun || planStale}
+            title={!planRun || planStale ? "Update the test conditions for the current inputs first" : undefined}
+            onClick={() => onAssess(n)}
+          >
             Assess Test {n}
           </button>
         </p>
@@ -514,7 +612,14 @@ export function BourneProtocol() {
   return (
     <>
       <PageTitle pageKey="Bourne_Protocol">Bourne Protocol</PageTitle>
-      <CaseBar page="bourne-protocol" inputs={inputs} onMessage={setNotice} />
+      <CaseBar
+        page="bourne-protocol"
+        label={project.projectName || inputs.reactor}
+        inputs={inputs}
+        extra={{ project, kpis }}
+        onImport={importCase}
+        onMessage={setNotice}
+      />
       {(options.isError || bourneOptions.isError) && <ErrorNote error={options.error ?? bourneOptions.error} />}
       <Segmented
         label="View"
@@ -587,18 +692,7 @@ export function BourneProtocol() {
                     <ResultTable rows={limits} />
                   </details>
                 )}
-                <p>
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => {
-                      setStarted(true);
-                      setNotice({ kind: "success", text: "Protocol started." });
-                    }}
-                  >
-                    Start Protocol
-                  </button>
-                </p>
+                {planBar(true)}
               </div>
               <div className="media-box">
                 {media.data ? (
@@ -610,7 +704,7 @@ export function BourneProtocol() {
             </div>
           </Card>
 
-          {started && (
+          {show(1) && (
             <Card title="Test 1 — Impeller Speed">
               <p>
                 Vary the <strong>energy dissipation rate ε̄</strong> (EDR) 100× (0.1× to 10× the centre) at fixed volume. No change in the response means mixing is
@@ -621,6 +715,7 @@ export function BourneProtocol() {
                   <span className="sub-step">1.1</span> Centre point &amp; test conditions
                 </h3>
                 {centreFields}
+                {planUpdate}
                 {tables && <Markdown>{tables.centre_info}</Markdown>}
                 {test1Conditions}
               </section>
@@ -676,6 +771,7 @@ export function BourneProtocol() {
                     </button>
                   </div>
                   <div>
+                    {planUpdate}
                     {tables && <ResultTable rows={tables.setpoints} csvName="bourne_test_1_speed_adjustments.csv" stale={planStale} />}
                     {tables?.setpoints_caption && <Markdown>{tables.setpoints_caption}</Markdown>}
                   </div>
@@ -696,7 +792,7 @@ export function BourneProtocol() {
                     dashed: RPM limits.
                   </p>
                   <div className="chart-narrow">
-                    <Chart figure={chart.data} height={380} />
+                    <Chart figure={planRun?.chart ?? undefined} height={380} />
                   </div>
                 </>
               )}
@@ -713,7 +809,7 @@ export function BourneProtocol() {
                     <li>
                       A KPI is <strong>sensitive</strong> if it changes from the centre by more than its threshold (5% for yield,
                       conversion, purity, selectivity; 10% for impurities and particle size) and by more than twice the noise
-                      (optional Std dev / Replicates).
+                      (optional Std dev).
                     </li>
                     <li>
                       The test is <em>sensitive</em> if any critical KPI (impurity, selectivity) or every KPI is sensitive,{" "}
@@ -737,6 +833,7 @@ export function BourneProtocol() {
                   <span className="sub-step">2.1</span> Feed definition &amp; test conditions
                 </h3>
                 {feedFields}
+                {planUpdate}
                 {conditions(tables?.test2, "bourne_test_2_conditions.csv")}
               </section>
               <section className="sub-section">
@@ -763,6 +860,7 @@ export function BourneProtocol() {
                   Default dissipation ratios are illustrative - use measured or CFD values if you have them.
                 </p>
                 {ratioFields}
+                {planUpdate}
                 {conditions(tables?.test3, "bourne_test_3_conditions.csv")}
               </section>
               <section className="sub-section">
@@ -797,7 +895,8 @@ export function BourneProtocol() {
         <>
           <h2>Experimental plan</h2>
           <p>
-            Conditions for all three tests. No need to start the protocol; inputs are shared with the Protocol tab.
+            Conditions for all three tests. No need to start the protocol; inputs are shared with the Protocol tab. Set the
+            inputs, then calculate the conditions.
           </p>
           <Card title="System">
             <div className="form-row">
@@ -810,11 +909,13 @@ export function BourneProtocol() {
           </Card>
           <Card title="Test 1: impeller speed">
             {centreFields}
+            {planBar()}
             {tables && <Markdown>{tables.centre_info}</Markdown>}
             {test1Conditions}
           </Card>
           <Card title="Test 2: feed rate / time">
             {feedFields}
+            {planUpdate}
             {conditions(tables?.test2, "bourne_test_2_conditions.csv")}
           </Card>
           <Card title="Test 3: feed location">
@@ -823,11 +924,11 @@ export function BourneProtocol() {
               have them.
             </p>
             {ratioFields}
+            {planUpdate}
             {conditions(tables?.test3, "bourne_test_3_conditions.csv")}
           </Card>
         </>
       )}
-      {plan.isError && <ErrorNote error={plan.error} />}
       <NoticeBar notice={notice} onClose={() => setNotice(null)} />
     </>
   );

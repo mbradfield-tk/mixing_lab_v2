@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 import { NavLink, Outlet, useLocation } from "react-router-dom";
-import { NAV, logoUrl, menuIcon } from "../nav";
+import { MENU, logoUrl, menuIcon } from "../nav";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setTheme, useTheme } from "../theme";
 
@@ -79,9 +79,10 @@ export function Layout() {
           <span>Mixing Lab</span>
         </NavLink>
         <ul>
-          {NAV.map((item) => (
+          {MENU.map((item) => (
             <li key={item.key}>
-              <NavLink to={item.path} end title={item.label}>
+              {/* Not ``end`` (except Home) so a hub stays highlighted on its sub-pages. */}
+              <NavLink to={item.path} end={item.path === "/"} title={item.label}>
                 <img src={item.key === "Home" ? logoUrl() : menuIcon(item.key)} alt="" />
                 <span>{item.menu ?? item.label}</span>
               </NavLink>

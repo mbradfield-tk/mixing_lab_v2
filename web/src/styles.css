@@ -143,6 +143,54 @@ h3 {
   width: 180px;
 }
 
+/* Home: one clickable tile per page, grouped like the Database Explorer cards */
+.page-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+
+.page-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.page-tile:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.page-tile:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.page-tile-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 10px;
+}
+
+.page-tile h3 {
+  margin: 4px 0 0;
+  font-size: 1rem;
+}
+
+.page-tile p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
 .card {
   background: var(--card);
   border: 1px solid var(--border);
@@ -361,6 +409,16 @@ button.icon-btn {
 .admin-row {
   grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 260px));
   align-items: end;
+}
+
+/* Admin-only tools shown inside the Admin panel once it is unlocked */
+.admin-tools {
+  margin-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.admin-tools h3 {
+  margin: 18px 0 6px;
 }
 
 /* Database tables */
@@ -1604,6 +1662,11 @@ input.computed {
   min-width: min(240px, 100%);
 }
 
+.explore-bar > .explore-close {
+  margin-left: auto;
+  align-self: flex-end;
+}
+
 .explore-top {
   display: grid;
   grid-template-columns: minmax(280px, 2fr) minmax(320px, 3fr);
@@ -1719,10 +1782,89 @@ input.computed {
   padding: 6px 14px;
 }
 
-/* Database explorer: vessel cards grouped by owner and location */
+/* Database explorer: a search box, then owner-location tiles that open that group's vessel cards */
+.explorer-search {
+  max-width: 520px;
+  margin: 4px 0 10px;
+}
+
+.explorer-crumbs {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+}
+
+.explorer-level {
+  margin: 8px 0 4px;
+  font-size: 1.05rem;
+}
+
+.explorer-level + p {
+  margin: 0 0 8px;
+  font-size: 0.88rem;
+}
+
 .group-count {
   font-weight: 400;
   color: var(--muted);
+}
+
+.site-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 12px;
+  margin: 8px 0 12px;
+}
+
+.site-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.site-tile:hover {
+  border-color: var(--primary);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.site-tile h4 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.site-tile-count {
+  margin: 0 0 6px;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+.site-tile dl {
+  margin: auto 0 0;
+  font-size: 0.88rem;
+}
+
+.site-tile dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0;
+}
+
+.site-tile dt {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.site-tile dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
 }
 
 .vessel-cards {
@@ -1789,6 +1931,12 @@ input.computed {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+.vessel-card-group {
+  margin: 0 12px 4px;
+  font-size: 0.82rem;
+  color: var(--muted);
 }
 
 .vessel-card dl {
@@ -3084,4 +3232,561 @@ select[aria-invalid="true"] {
 .result-box.is-stale,
 .is-stale-block {
   opacity: 0.55;
+}
+
+/* Mixing Sensitivity Analysis: staged workflow (triage blocks, gate checklists, run tables) */
+.msa-tracker {
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+}
+
+.msa-tracker-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.msa-tracker-link .stage-dot {
+  flex: 0 0 26px;
+}
+
+.msa-tracker-link:hover .stage-label {
+  text-decoration: underline;
+}
+
+/* Road map: the panels on the left, a sticky side panel listing them (and their sub-sections) on the right */
+.msa-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 236px;
+  gap: 20px;
+  align-items: start;
+}
+
+.msa-content {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.msa-road {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  margin-top: 14px;
+  padding: 10px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--card);
+  font-size: 0.86rem;
+}
+
+.msa-road-toggle {
+  display: none;
+}
+
+.msa-road-title {
+  margin: 0 0 8px 4px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.msa-road ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* The road: a line joining the dots of consecutive panels. */
+.msa-road-list > li {
+  position: relative;
+  padding-bottom: 4px;
+}
+
+.msa-road-list > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 14px;
+  top: 28px;
+  bottom: -4px;
+  width: 2px;
+  background: var(--border);
+}
+
+.msa-road-row {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 6px;
+}
+
+.msa-road-row > a {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  padding: 4px;
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.msa-road-dot {
+  grid-row: 1 / span 2;
+  align-self: start;
+  position: relative; /* above the road line */
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--tone);
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.msa-road-dot.plain {
+  width: 10px;
+  height: 10px;
+  margin: 6px;
+  background: var(--secondary);
+}
+
+.msa-road-label {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.msa-road-status {
+  grid-column: 2;
+  font-size: 0.74rem;
+  color: var(--tone);
+}
+
+.msa-road-row > a:hover .msa-road-label,
+.msa-road-subs a:hover {
+  text-decoration: underline;
+}
+
+.msa-road-list > li.current > .msa-road-row {
+  background: rgba(225, 37, 27, 0.1);
+}
+
+.msa-road-list > li.current .msa-road-label {
+  color: var(--primary);
+}
+
+.msa-road-more {
+  flex: 0 0 24px;
+  height: 24px;
+  margin: 3px 2px 0 0;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--muted);
+}
+
+.msa-road-more::before {
+  content: "▸";
+  display: inline-block;
+  transition: transform 0.15s;
+}
+
+.msa-road-more[aria-expanded="true"]::before {
+  transform: rotate(90deg);
+}
+
+.msa-road ol.msa-road-subs {
+  position: relative;
+  margin: 2px 0 4px 34px;
+}
+
+.msa-road-subs a {
+  display: block;
+  padding: 3px 6px;
+  border-left: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  line-height: 1.25;
+}
+
+.msa-road-subs a[aria-current] {
+  border-left-color: var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.msa-road-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+
+.msa-road-actions button {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 0.8rem;
+}
+
+/* Collapsible panels (record, stages, summary) and their sub-sections */
+.msa-panel,
+.msa-section {
+  scroll-margin-top: 12px;
+}
+
+.msa-panel > details > summary,
+.msa-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  font-size: 1rem;
+  list-style: none;
+}
+
+.msa-panel > details > summary::-webkit-details-marker,
+.msa-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.msa-panel > details > summary::before,
+.msa-section > summary::before {
+  content: "▸";
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+
+.msa-panel > details[open] > summary::before,
+.msa-section[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.msa-panel > details > summary h2 {
+  margin: 4px 0;
+}
+
+.msa-panel > details[open] > summary {
+  margin-bottom: 8px;
+}
+
+.msa-section {
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.msa-section > summary h3 {
+  margin: 8px 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msa-road-more::before,
+  .msa-panel > details > summary::before,
+  .msa-section > summary::before {
+    transition: none;
+  }
+}
+
+/* Narrower windows: the road map is a drop-down under a bar that stays at the top of the window. */
+@media (max-width: 1300px) {
+  .msa-layout {
+    display: block;
+  }
+
+  .msa-road {
+    top: 0;
+    z-index: 5;
+    max-height: none;
+    overflow: visible;
+    margin: 14px 0 0;
+    padding: 0;
+  }
+
+  .msa-road-toggle {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    width: 100%;
+    padding: 8px 12px;
+    border: none;
+    background: none;
+    text-align: left;
+  }
+
+  .msa-road-toggle::after {
+    content: "▾";
+    margin-left: auto;
+    color: var(--muted);
+  }
+
+  .msa-road-toggle .msa-road-title {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .msa-road-here {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+
+  /* Drops down over the page, so opening or closing it does not move the content. */
+  .msa-road-body {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: -1px;
+    right: -1px;
+    max-height: 60vh;
+    overflow-y: auto;
+    padding: 6px 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 0 0 8px 8px;
+    background: var(--card);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+  }
+
+  .msa-road.open .msa-road-body {
+    display: block;
+  }
+
+  .msa-road-body > .msa-road-title {
+    display: none;
+  }
+
+  .msa-panel,
+  .msa-section {
+    scroll-margin-top: 54px;
+  }
+}
+
+/* Below the app's own top bar (48px) on the narrowest layout. */
+@media (max-width: 900px) {
+  .msa-road {
+    top: 48px;
+  }
+
+  .msa-panel,
+  .msa-section {
+    scroll-margin-top: 102px;
+  }
+}
+
+@media print {
+  .msa-road {
+    display: none;
+  }
+}
+
+.msa-block {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px 12px;
+  margin: 14px 0;
+  min-width: 0;
+}
+
+.msa-block legend {
+  padding: 0 6px;
+  font-weight: 700;
+  color: var(--secondary);
+}
+
+.msa-ask {
+  margin: 2px 0 10px;
+}
+
+.msa-triggers {
+  margin: 10px 0 0;
+  font-size: 0.82rem;
+}
+
+.msa-questions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.msa-questions th,
+.msa-questions td {
+  padding: 4px 8px 4px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.msa-questions thead th {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--secondary);
+}
+
+.msa-questions tbody th {
+  min-width: 240px;
+  font-weight: 500;
+}
+
+.msa-questions input,
+.msa-questions select {
+  width: 100%;
+  min-width: 108px;
+  padding: 4px 8px;
+  font-size: 0.88rem;
+}
+
+.msa-answers {
+  min-width: 900px;
+  table-layout: fixed;
+}
+
+.msa-answers thead th:nth-child(1) { width: 36%; }
+.msa-answers thead th:nth-child(2) { width: 11%; }
+.msa-answers thead th:nth-child(3) { width: 10%; }
+.msa-answers thead th:nth-child(4) { width: 14%; }
+.msa-answers thead th:nth-child(5) { width: 15%; }
+.msa-answers thead th:nth-child(6) { width: 14%; }
+
+.msa-answers input,
+.msa-answers select {
+  min-width: 0;
+}
+
+.msa-questions.msa-compact {
+  width: auto;
+}
+
+.msa-textarea {
+  margin: 8px 0;
+}
+
+.msa-textarea textarea {
+  width: 100%;
+  padding: 6px 10px;
+  font: inherit;
+  color: var(--text);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  resize: vertical;
+}
+
+.msa-ranges {
+  max-width: 560px;
+  margin: 12px 0;
+}
+
+.msa-bullets {
+  margin: 6px 0 10px;
+  padding-left: 20px;
+}
+
+.msa-bullets li {
+  margin: 3px 0;
+}
+
+.msa-checklist {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.msa-checklist li {
+  display: grid;
+  grid-template-columns: 84px 1fr;
+  gap: 10px;
+  align-items: start;
+  font-size: 0.9rem;
+}
+
+.msa-checklist .pill {
+  justify-self: start;
+}
+
+.msa-gate {
+  margin-top: 16px;
+}
+
+.msa-gate h4 {
+  margin: 10px 0 4px;
+}
+
+.msa-glance,
+.msa-reference {
+  margin: 8px 0;
+}
+
+.msa-glance dl {
+  display: grid;
+  grid-template-columns: minmax(90px, 150px) 1fr;
+  gap: 6px 14px;
+  margin: 8px 0;
+  font-size: 0.9rem;
+}
+
+.msa-glance dt {
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.msa-glance dd {
+  margin: 0;
+}
+
+.msa-runs input {
+  width: 9.5rem;
+  padding: 3px 8px;
+}
+
+.msa-runs tbody th,
+.msa-evaluation tbody th {
+  text-align: left;
+  font-weight: 600;
+}
+
+.msa-evaluation td {
+  vertical-align: top;
+  white-space: normal;
+}
+
+.msa-run-note {
+  font-size: 0.8rem;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.msa-recommend {
+  margin-top: 8px;
+}
+
+img.msa-figure {
+  max-height: none;
+}
+
+img.msa-figure-tall {
+  max-height: 1100px;
+}
+
+@media (max-width: 720px) {
+  .msa-glance dl {
+    grid-template-columns: 1fr;
+  }
+
+  .msa-checklist li {
+    grid-template-columns: 1fr;
+  }
 }

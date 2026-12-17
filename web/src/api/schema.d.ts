@@ -843,6 +843,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/msa/assess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stage 0-5 results and gates of the Mixing Sensitivity Assessment */
+        post: operations["msa_assess_api_v1_msa_assess_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/msa/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Question set, pick lists and reference tables of the protocol */
+        get: operations["msa_options_api_v1_msa_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/options": {
         parameters: {
             query?: never;
@@ -1081,7 +1115,7 @@ export interface paths {
         put?: never;
         /**
          * Build a PDF report
-         * @description kind: assessment, comparison, sensitivity, bourne, heat-cool, reaction-profile
+         * @description kind: assessment, comparison, sensitivity, msa, bourne, heat-cool, reaction-profile
          */
         post: operations["report_api_v1_reports__kind__post"];
         delete?: never;
@@ -3199,6 +3233,1404 @@ export interface components {
              * @description Inline Markdown (**bold** only)
              */
             text: string;
+        };
+        /** MsaAnswer */
+        MsaAnswer: {
+            /**
+             * Answer
+             * @description None = not yet answered
+             */
+            answer?: ("yes" | "no" | "unknown" | "na") | null;
+            /** Confidence */
+            confidence?: ("high" | "medium" | "low") | null;
+            /**
+             * Detail
+             * @description e.g. the impurity formed or the attribute affected
+             * @default
+             */
+            detail: string;
+            /**
+             * Evidence
+             * @description Experiment ID, batch record or report
+             * @default
+             */
+            evidence: string;
+            /**
+             * Rationale
+             * @default
+             */
+            rationale: string;
+        };
+        /** MsaBlock */
+        MsaBlock: {
+            /** Code */
+            code: string;
+            /** Question */
+            question: string;
+            /** Shown If */
+            shown_if: string;
+            /** Title */
+            title: string;
+            /** Triggers */
+            triggers: string;
+        };
+        /** MsaCatalystRun */
+        MsaCatalystRun: {
+            /** R Obs Mol L S */
+            R_obs_mol_L_s?: number | null;
+            /** W Kg M3 */
+            w_kg_m3?: number | null;
+        };
+        /** MsaCatalystTest */
+        MsaCatalystTest: {
+            /** Gl Share */
+            gl_share: number | null;
+            /** Intercept */
+            intercept: number | null;
+            /** Kla 1 S */
+            kla_1_s: number | null;
+            /** N */
+            n: number;
+            /** R2 */
+            r2: number | null;
+            /** Slope */
+            slope: number | null;
+            /** Text */
+            text: string;
+        };
+        /** MsaCfdRow */
+        MsaCfdRow: {
+            /** Cfd */
+            cfd: boolean;
+            /** Decision */
+            decision: string;
+            /** Reason */
+            reason: string;
+            /** Situation */
+            situation: string;
+        };
+        /** MsaCheck */
+        MsaCheck: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pass" | "fail" | "pending" | "na";
+            /** Text */
+            text: string;
+        };
+        /**
+         * MsaChemistry
+         * @description Stage 1: reaction network, response definition and reaction time.
+         */
+        MsaChemistry: {
+            /** Baseline Runs */
+            baseline_runs?: number[];
+            /**
+             * C A0 Mol L
+             * @default 0
+             */
+            c_a0_mol_L: number;
+            /**
+             * Direction
+             * @description How poor mixing moves the response; None = from the response type
+             */
+            direction?: ("increase" | "decrease" | "either") | null;
+            /** Half Life S */
+            half_life_s?: number | null;
+            /** Held Constant */
+            held_constant?: string[];
+            /**
+             * Held Constant Other
+             * @default
+             */
+            held_constant_other: string;
+            /**
+             * K
+             * @default 0
+             */
+            k: number;
+            /** Loq */
+            loq?: number | null;
+            /**
+             * Order
+             * @default 2
+             * @enum {string}
+             */
+            order: "0" | "1" | "2" | "pseudo-1" | "pseudo-2";
+            /**
+             * Pathway
+             * @description What forms where the added reagent is in local excess
+             * @default
+             */
+            pathway: string;
+            /**
+             * Quench
+             * @default
+             */
+            quench: string;
+            /**
+             * Reaction Scheme
+             * @default
+             */
+            reaction_scheme: string;
+            /**
+             * Safe Ranges Agreed
+             * @default false
+             */
+            safe_ranges_agreed: boolean;
+            /**
+             * Sampling Point
+             * @default
+             */
+            sampling_point: string;
+            /**
+             * Scouting Screen
+             * @default false
+             */
+            scouting_screen: boolean;
+            /**
+             * Secondary Responses
+             * @default
+             */
+            secondary_responses: string;
+            /**
+             * Side Reactions
+             * @default
+             */
+            side_reactions: string;
+            /**
+             * Spec Fraction Pct
+             * @default 20
+             */
+            spec_fraction_pct: number | null;
+            /** Spec Limit */
+            spec_limit?: number | null;
+            /**
+             * Step Type
+             * @default
+             */
+            step_type: string;
+            /**
+             * T R Low S
+             * @description Lower bound of the reaction time
+             */
+            t_r_low_s?: number | null;
+            /**
+             * T R S
+             * @description Reaction time, or its upper bound
+             */
+            t_r_s?: number | null;
+            /**
+             * Tr Source
+             * @default none
+             * @enum {string}
+             */
+            tr_source: "rate_constant" | "half_life" | "direct" | "calorimetry" | "qualitative" | "none";
+        };
+        /**
+         * MsaConfirmation
+         * @description Stage 5: confirmation run, report content and review.
+         */
+        MsaConfirmation: {
+            /** N Rpm */
+            N_rpm?: number | null;
+            /** Acceptance Limit */
+            acceptance_limit?: number | null;
+            /**
+             * Cpp Notes
+             * @default
+             */
+            cpp_notes: string;
+            /** Cpps */
+            cpps?: string[];
+            /**
+             * Criteria Agreed
+             * @default false
+             */
+            criteria_agreed: boolean;
+            /**
+             * Deviation Notes
+             * @default
+             */
+            deviation_notes: string;
+            /** Feed Location */
+            feed_location?: ("surface" | "bulk" | "impeller") | null;
+            /** Feed Time Min */
+            feed_time_min?: number | null;
+            /**
+             * Limiting Mechanism
+             * @description Controlling mechanism whose plant ratio the run reproduces; '' = the first controlling mechanism
+             * @default
+             */
+            limiting_mechanism: string;
+            /**
+             * Monitoring
+             * @default
+             */
+            monitoring: string;
+            /**
+             * Nor Par
+             * @default
+             */
+            nor_par: string;
+            /**
+             * Open Risks
+             * @default
+             */
+            open_risks: string;
+            /** Response */
+            response?: number | null;
+            /**
+             * Review Accepted
+             * @default false
+             */
+            review_accepted: boolean;
+            /**
+             * Review Date
+             * @default
+             */
+            review_date: string;
+        };
+        /** MsaCriterion */
+        MsaCriterion: {
+            /** Code */
+            code: string;
+            /** Criterion */
+            criterion: string;
+            /** Reason */
+            reason: string;
+            /** Scenario */
+            scenario: string;
+            /** Secondary */
+            secondary: string;
+        };
+        /** MsaEvaluation */
+        MsaEvaluation: {
+            /** Lab */
+            lab: string;
+            /** Mechanism */
+            mechanism: string;
+            /** Note */
+            note: string;
+            /** Plant */
+            plant: string;
+            /** Quantity */
+            quantity: string;
+            /** Requirement */
+            requirement: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "met" | "not_met" | "pending";
+            /** Worst */
+            worst: string;
+        };
+        /** MsaExtraRun */
+        MsaExtraRun: {
+            /**
+             * Level
+             * @default
+             */
+            level: string;
+            /** Response */
+            response?: number | null;
+            /**
+             * System
+             * @description Mechanism tag of the phase-specific variable
+             * @default
+             */
+            system: string;
+            /**
+             * Variable
+             * @default
+             */
+            variable: string;
+        };
+        /** MsaGap */
+        MsaGap: {
+            /** Block */
+            block: string;
+            /** Code */
+            code: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "unknown" | "evidence" | "safety";
+            /** Text */
+            text: string;
+        };
+        /** MsaGate */
+        MsaGate: {
+            /** Actions */
+            actions?: string[];
+            /** Checklist */
+            checklist?: components["schemas"]["MsaCheck"][];
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Gate */
+            gate: number;
+            /** Headline */
+            headline: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "critical" | "warning" | "caution" | "ok" | "unknown" | "info";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "incomplete" | "review" | "pending" | "fail" | "proceed" | "exit" | "na";
+        };
+        /** MsaOptions */
+        MsaOptions: {
+            /** Blocks */
+            blocks: components["schemas"]["MsaBlock"][];
+            /** Limitations */
+            limitations: string;
+            /**
+             * Lists
+             * @description Pick lists by name
+             */
+            lists: {
+                [key: string]: components["schemas"]["OptionItem"][];
+            };
+            /** Protocol Version */
+            protocol_version: string;
+            /** Questions */
+            questions: components["schemas"]["MsaQuestion"][];
+            /**
+             * Response Directions
+             * @description Response type -> default direction
+             */
+            response_directions: {
+                [key: string]: string;
+            };
+            /** Stages */
+            stages: components["schemas"]["MsaStageInfo"][];
+            /**
+             * Strings
+             * @description Plain choice / text lists by name
+             */
+            strings: {
+                [key: string]: string[];
+            };
+            /**
+             * Tables
+             * @description Reference tables of the protocol
+             */
+            tables: {
+                [key: string]: {
+                    [key: string]: number | string | null;
+                }[];
+            };
+        };
+        /** MsaPhaseScreen */
+        MsaPhaseScreen: {
+            /** Indicates */
+            indicates: string;
+            /** System */
+            system: string;
+            /** Tag */
+            tag: string;
+            /** Variables */
+            variables: string[];
+        };
+        /** MsaPlant */
+        MsaPlant: {
+            /** N Rpm */
+            N_rpm?: number | null;
+            /**
+             * Po
+             * @default 1.3
+             */
+            Po: number | null;
+            /** V L */
+            V_L?: number | null;
+            /**
+             * D Over T
+             * @default 0.33
+             */
+            d_over_t: number | null;
+            /**
+             * Feed Location
+             * @default surface
+             * @enum {string}
+             */
+            feed_location: "surface" | "bulk" | "impeller";
+            /** Feed Pipe Id Mm */
+            feed_pipe_id_mm?: number | null;
+            /** Feed Time Min */
+            feed_time_min?: number | null;
+            /** Feed Volume L */
+            feed_volume_L?: number | null;
+            /** Kla 1 S */
+            kla_1_s?: number | null;
+            /**
+             * Kla Source
+             * @default measurement
+             * @enum {string}
+             */
+            kla_source: "correlation" | "cfd" | "measurement";
+            /**
+             * Mode
+             * @default provisional
+             * @enum {string}
+             */
+            mode: "vessel" | "provisional";
+            /**
+             * Phi
+             * @description ε_loc/ε̄ at the feed point; None = rule of thumb
+             */
+            phi?: number | null;
+            /**
+             * Phi Source
+             * @default correlation
+             * @enum {string}
+             */
+            phi_source: "correlation" | "cfd" | "measurement";
+            /**
+             * Pm W Kg
+             * @description Provisional: mean ε̄
+             * @default 0.2
+             */
+            pm_W_kg: number | null;
+            /**
+             * Reactor
+             * @default
+             */
+            reactor: string;
+            /** Theta95 S */
+            theta95_s?: number | null;
+            /**
+             * Theta95 Source
+             * @default correlation
+             * @enum {string}
+             */
+            theta95_source: "correlation" | "cfd" | "measurement";
+            /**
+             * U M S
+             * @description Local velocity at the feed point
+             */
+            u_m_s?: number | null;
+            /**
+             * U Source
+             * @default correlation
+             * @enum {string}
+             */
+            u_source: "correlation" | "cfd" | "measurement";
+            /**
+             * Vvm
+             * @description Sparged gas rate; blank / 0 = headspace
+             */
+            vvm?: number | null;
+        };
+        /** MsaPlantDa */
+        MsaPlantDa: {
+            /** Classification */
+            classification: string;
+            /** Da */
+            da: number | null;
+            /**
+             * Hi
+             * @description Upper value with the t_R uncertainty; None when open-ended
+             */
+            hi: number | null;
+            /** Key */
+            key: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "critical" | "warning" | "caution" | "ok" | "unknown" | "info";
+            /** Mechanism */
+            mechanism: string;
+            /** Near Threshold */
+            near_threshold: boolean;
+            /** Open */
+            open: boolean;
+            /** Source */
+            source: string;
+            /** Symbol */
+            symbol: string;
+            /** Text */
+            text: string;
+        };
+        /** MsaQuestion */
+        MsaQuestion: {
+            /** Answers */
+            answers: components["schemas"]["OptionItem"][];
+            /** Block */
+            block: string;
+            /** Code */
+            code: string;
+            /** Detail */
+            detail: string;
+            /** Text */
+            text: string;
+        };
+        /** MsaRange */
+        MsaRange: {
+            /** Max */
+            max?: number | null;
+            /** Min */
+            min?: number | null;
+        };
+        /** MsaReactionTime */
+        MsaReactionTime: {
+            /** Basis */
+            basis: string;
+            /** Bound */
+            bound: ("exact" | "upper") | null;
+            /** Confidence */
+            confidence: string;
+            /** Source */
+            source: string;
+            /** Source Label */
+            source_label: string;
+            /** T R S */
+            t_R_s: number | null;
+            /** T Low S */
+            t_low_s: number | null;
+            /** Text */
+            text: string;
+        };
+        /** MsaRecord */
+        MsaRecord: {
+            /**
+             * Assessor
+             * @default
+             */
+            assessor: string;
+            /**
+             * Date
+             * @default
+             */
+            date: string;
+            /**
+             * Previous Version
+             * @default
+             */
+            previous_version: string;
+            /**
+             * Process Version
+             * @default
+             */
+            process_version: string;
+            /**
+             * Project Name
+             * @default
+             */
+            project_name: string;
+            /**
+             * Record Version
+             * @default 1
+             */
+            record_version: string;
+            /**
+             * Step Id
+             * @default
+             */
+            step_id: string;
+            /**
+             * Technical Reviewer
+             * @default
+             */
+            technical_reviewer: string;
+        };
+        /** MsaRequest */
+        MsaRequest: {
+            chemistry?: components["schemas"]["MsaChemistry"];
+            confirmation?: components["schemas"]["MsaConfirmation"];
+            fluid?: components["schemas"]["FluidSpec"];
+            /**
+             * Reaction Name
+             * @default
+             */
+            reaction_name: string;
+            record?: components["schemas"]["MsaRecord"];
+            scale_up?: components["schemas"]["MsaScaleUp"];
+            screen?: components["schemas"]["MsaScreen"];
+            timescales?: components["schemas"]["MsaTimescales"];
+            triage?: components["schemas"]["MsaTriage"];
+        };
+        /** MsaResult */
+        MsaResult: {
+            stage0: components["schemas"]["MsaStage0"];
+            stage1: components["schemas"]["MsaStage1"];
+            stage2: components["schemas"]["MsaStage2"];
+            stage3: components["schemas"]["MsaStage3"];
+            stage4: components["schemas"]["MsaStage4"];
+            stage5: components["schemas"]["MsaStage5"];
+            summary: components["schemas"]["MsaSummary"];
+        };
+        /** MsaRun */
+        MsaRun: {
+            /** N Rpm */
+            N_rpm: number | null;
+            /** Re */
+            Re: number | null;
+            /** Delta */
+            delta: number | null;
+            /** Eps Loc W Kg */
+            eps_loc_W_kg: number | null;
+            /** Feed Rate Ml Min */
+            feed_rate_mL_min: number | null;
+            /** Feed Time Min */
+            feed_time_min: number | null;
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /** Location */
+            location: string;
+            /** Notes */
+            notes: string[];
+            /** Phi */
+            phi: number | null;
+            /** Pm W Kg */
+            pm_W_kg: number | null;
+            /** Pm Target W Kg */
+            pm_target_W_kg: number | null;
+            /** Purpose */
+            purpose: string;
+            /** Response */
+            response: number | null;
+            /** Significant */
+            significant: boolean | null;
+            /** T E S */
+            t_E_s: number | null;
+        };
+        /**
+         * MsaScaleUp
+         * @description Stage 4: worst-case plant condition, secondary checks and the fit-gap option.
+         */
+        MsaScaleUp: {
+            /**
+             * Change Control Ref
+             * @default
+             */
+            change_control_ref: string;
+            /**
+             * Check Notes
+             * @default
+             */
+            check_notes: string;
+            /** Checks */
+            checks?: {
+                [key: string]: boolean;
+            };
+            /**
+             * Fit Gap Notes
+             * @default
+             */
+            fit_gap_notes: string;
+            /** Fit Gap Option */
+            fit_gap_option?: ("A" | "B" | "C") | null;
+            /**
+             * Justification
+             * @default
+             */
+            justification: string;
+            /**
+             * Rescreened
+             * @default false
+             */
+            rescreened: boolean;
+            /**
+             * Shear Measure
+             * @default
+             */
+            shear_measure: string;
+            worst?: components["schemas"]["MsaWorstCase"];
+        };
+        /**
+         * MsaScreen
+         * @description Stage 2: laboratory reactor, centre point, limits and the responses of each run.
+         */
+        MsaScreen: {
+            /** D Imp M */
+            D_imp_m?: number | null;
+            /** Np */
+            Np?: number | null;
+            /** V L */
+            V_L?: number | null;
+            /**
+             * Baseline Location
+             * @default impeller
+             * @enum {string}
+             */
+            baseline_location: "surface" | "bulk" | "impeller";
+            /**
+             * Centre
+             * @default default
+             * @enum {string}
+             */
+            centre: "plant" | "default" | "custom_pm" | "custom_rpm";
+            /**
+             * Centre Pm W Kg
+             * @default 0.2
+             */
+            centre_pm_W_kg: number | null;
+            /** Centre Rpm */
+            centre_rpm?: number | null;
+            /** Extension Feed Time Min */
+            extension_feed_time_min?: number | null;
+            /** Extra Runs */
+            extra_runs?: components["schemas"]["MsaExtraRun"][];
+            /**
+             * Feed Time Min
+             * @description Centre point t_f0
+             */
+            feed_time_min?: number | null;
+            /** Feed Volume Ml */
+            feed_volume_mL?: number | null;
+            /**
+             * High Limit Reason
+             * @default
+             */
+            high_limit_reason: string;
+            /**
+             * Low Limit Reason
+             * @default
+             */
+            low_limit_reason: string;
+            /**
+             * N High Limit Rpm
+             * @description Onset of surface aeration / vortexing
+             */
+            n_high_limit_rpm?: number | null;
+            /**
+             * N Low Limit Rpm
+             * @description N_js, N_jd or flooding speed
+             */
+            n_low_limit_rpm?: number | null;
+            /** Other Location */
+            other_location?: ("surface" | "bulk" | "impeller") | null;
+            /**
+             * Phi Bulk
+             * @default 1
+             */
+            phi_bulk: number;
+            /**
+             * Phi Impeller
+             * @default 2
+             */
+            phi_impeller: number;
+            /**
+             * Phi Source
+             * @default correlation
+             * @enum {string}
+             */
+            phi_source: "correlation" | "cfd" | "measurement";
+            /**
+             * Phi Surface
+             * @default 0.1
+             */
+            phi_surface: number;
+            /**
+             * Reactor
+             * @default
+             */
+            reactor: string;
+            /** Responses */
+            responses?: {
+                [key: string]: number | null;
+            };
+            /**
+             * Test Reaction
+             * @default
+             */
+            test_reaction: string;
+        };
+        /** MsaStage0 */
+        MsaStage0: {
+            /** Fed */
+            fed: boolean;
+            /** Gaps */
+            gaps: components["schemas"]["MsaGap"][];
+            gate: components["schemas"]["MsaGate"];
+            /** Hidden Blocks */
+            hidden_blocks: string[];
+            /** Low Risk */
+            low_risk: boolean;
+            /** Missing */
+            missing: string[];
+            /** Notes */
+            notes: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "incomplete" | "potentially_sensitive" | "low_risk";
+            /**
+             * Rule
+             * @description Rule of Table 5-3 that set the result (0 = no low-risk exit)
+             */
+            rule: number;
+            /** Shown Blocks */
+            shown_blocks: string[];
+            /** Stage1 Requests */
+            stage1_requests: string[];
+            /** Stage2 Suggestions */
+            stage2_suggestions: string[];
+            /** Tags */
+            tags: components["schemas"]["MsaTag"][];
+            /** @description Rules 3-4 result while a safety review is open */
+            underlying?: components["schemas"]["MsaGate"] | null;
+        };
+        /** MsaStage1 */
+        MsaStage1: {
+            /** Definition */
+            definition: string;
+            /** Detectable */
+            detectable: boolean | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "increase" | "decrease" | "either";
+            /**
+             * Dosing Note
+             * @description Whether the reaction is dosing-controlled
+             */
+            dosing_note: string;
+            gate: components["schemas"]["MsaGate"];
+            /** Hypothesis */
+            hypothesis: string;
+            /** Mean */
+            mean: number | null;
+            /** Meaningful Change */
+            meaningful_change: number | null;
+            /** N */
+            n: number;
+            /**
+             * Recommended Change
+             * @description Larger of 3s and the fraction of the limit
+             */
+            recommended_change: number | null;
+            /** S */
+            s: number | null;
+            /** Scouting */
+            scouting: boolean;
+            /**
+             * Spec Part
+             * @description Agreed fraction of the specification limit
+             */
+            spec_part: number | null;
+            t_R: components["schemas"]["MsaReactionTime"];
+            /** Three S */
+            three_s: number | null;
+            /** Typical Measurement */
+            typical_measurement: string;
+            /** Typical Response */
+            typical_response: string;
+        };
+        /** MsaStage2 */
+        MsaStage2: {
+            /** Blocked */
+            blocked: string;
+            /** Candidates */
+            candidates: string[];
+            /** Centre Note */
+            centre_note: string;
+            /** Centre Pm W Kg */
+            centre_pm_W_kg: number | null;
+            gate: components["schemas"]["MsaGate"];
+            /** Interpretation */
+            interpretation: string;
+            /** Phase Suggestions */
+            phase_suggestions: components["schemas"]["MsaPhaseScreen"][];
+            /** Pm Span */
+            pm_span: number | null;
+            /** Response Observed */
+            response_observed: boolean | null;
+            /** Run Table */
+            run_table: {
+                [key: string]: number | string | null;
+            }[];
+            /** Runs */
+            runs: components["schemas"]["MsaRun"][];
+            /** Tf Crit */
+            tf_crit: string;
+            /** Variables */
+            variables: components["schemas"]["MsaVariable"][];
+            /** Warnings */
+            warnings: string[];
+            /**
+             * Window
+             * @description Allowed speed window and what sets it
+             */
+            window: string;
+        };
+        /** MsaStage3 */
+        MsaStage3: {
+            /** Blocked */
+            blocked: string;
+            catalyst_test: components["schemas"]["MsaCatalystTest"] | null;
+            /** Cfd */
+            cfd: components["schemas"]["MsaCfdRow"][];
+            /**
+             * Classification
+             * @enum {string}
+             */
+            classification: "pending" | "inconclusive" | "sensitive" | "insensitive";
+            /** Controlling */
+            controlling: string[];
+            /** Controlling Labels */
+            controlling_labels: string[];
+            /** Da Table */
+            da_table: {
+                [key: string]: number | string | null;
+            }[];
+            /** Detail */
+            detail: string;
+            gate: components["schemas"]["MsaGate"];
+            /** Headline */
+            headline: string;
+            /** Notes */
+            notes: string[];
+            /** Plant */
+            plant: components["schemas"]["MsaPlantDa"][];
+            /** Plant Note */
+            plant_note: string;
+            /** Prerequisites */
+            prerequisites: {
+                [key: string]: number | string | null;
+            }[];
+            /** Provisional */
+            provisional: boolean;
+            /** Time Table */
+            time_table: {
+                [key: string]: number | string | null;
+            }[];
+            /** Trends */
+            trends: components["schemas"]["MsaTrend"][];
+        };
+        /** MsaStage4 */
+        MsaStage4: {
+            /** All Met */
+            all_met: boolean | null;
+            /** Blocked */
+            blocked: string;
+            /** Criteria */
+            criteria: components["schemas"]["MsaCriterion"][];
+            /** Evaluation */
+            evaluation: components["schemas"]["MsaEvaluation"][];
+            gate: components["schemas"]["MsaGate"];
+            /** Matrix */
+            matrix: {
+                [key: string]: number | string | null;
+            }[];
+            /** Scale Ratio */
+            scale_ratio: number | null;
+            /** Setpoints */
+            setpoints: {
+                [key: string]: number | string | null;
+            }[];
+        };
+        /** MsaStage5 */
+        MsaStage5: {
+            /** Acceptance Text */
+            acceptance_text: string;
+            /** Accepted */
+            accepted: boolean | null;
+            /** Design */
+            design: {
+                [key: string]: number | string | null;
+            }[];
+            gate: components["schemas"]["MsaGate"];
+            /**
+             * Limiting
+             * @description Mechanism whose plant limiting ratio must be reproduced
+             */
+            limiting: string;
+            /** Matched */
+            matched: {
+                [key: string]: number | string | null;
+            }[];
+            /** Required */
+            required: boolean;
+        };
+        /** MsaStageInfo */
+        MsaStageInfo: {
+            /** Gate */
+            gate: string;
+            /** Goal */
+            goal: string;
+            /** Inputs */
+            inputs: string;
+            /** Outputs */
+            outputs: string;
+            /** Plant Data */
+            plant_data: string;
+            /** Stage */
+            stage: number;
+            /** Title */
+            title: string;
+        };
+        /** MsaStageStatus */
+        MsaStageStatus: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "incomplete" | "review" | "pending" | "fail" | "proceed" | "exit" | "na";
+            /** Detail */
+            detail: string;
+            /** Label */
+            label: string;
+            /** Stage */
+            stage: number;
+            /** Status */
+            status: string;
+            /**
+             * Tone
+             * @enum {string}
+             */
+            tone: "critical" | "warning" | "caution" | "ok" | "unknown" | "info";
+        };
+        /** MsaSummary */
+        MsaSummary: {
+            /** Actions */
+            actions: components["schemas"]["ActionOut"][];
+            /** Complete */
+            complete: boolean;
+            /** Current Stage */
+            current_stage: number | null;
+            /** Scale Up Path */
+            scale_up_path: {
+                [key: string]: number | string | null;
+            }[];
+            /** Stages */
+            stages: components["schemas"]["MsaStageStatus"][];
+            verdict: components["schemas"]["MsaVerdict"];
+        };
+        /** MsaTag */
+        MsaTag: {
+            /** Label */
+            label: string;
+            /** Tag */
+            tag: string;
+            /** Triggers */
+            triggers: string[];
+            /** Used For */
+            used_for: string;
+        };
+        /**
+         * MsaTimescales
+         * @description Stage 3: plant condition, local estimates and the multiphase data.
+         */
+        MsaTimescales: {
+            /** D A M2 S */
+            D_A_m2_s?: number | null;
+            /**
+             * L Ratio
+             * @description Turbulence integral scale / impeller diameter
+             * @default 0.1
+             */
+            L_ratio: number;
+            /** C B Mol L */
+            c_B_mol_L?: number | null;
+            /** C Star Mol L */
+            c_star_mol_L?: number | null;
+            /** Catalyst Test */
+            catalyst_test?: components["schemas"]["MsaCatalystRun"][];
+            /** Catalyst W Kg M3 */
+            catalyst_w_kg_m3?: number | null;
+            /**
+             * Coalescing
+             * @default true
+             */
+            coalescing: boolean;
+            /**
+             * Discrepancy Explanation
+             * @default
+             */
+            discrepancy_explanation: string;
+            /** Eta Kr M3 Kg S */
+            eta_kr_m3_kg_s?: number | null;
+            /**
+             * Gas Flooding Checked
+             * @default false
+             */
+            gas_flooding_checked: boolean;
+            /** K2 L Mol S */
+            k2_L_mol_s?: number | null;
+            /** Lab Feed Pipe Id Mm */
+            lab_feed_pipe_id_mm?: number | null;
+            /** Lab Kla 1 S */
+            lab_kla_1_s?: number | null;
+            /** Lab Vvm */
+            lab_vvm?: number | null;
+            /**
+             * Meso A
+             * @default 1.2
+             */
+            meso_A: number;
+            /**
+             * Njsg Slope
+             * @description Rise of N_js with gas rate (1/s per vvm)
+             * @default 0.94
+             */
+            njsg_slope: number;
+            /** Phi D */
+            phi_d?: number | null;
+            plant?: components["schemas"]["MsaPlant"];
+            /** R Max Mol L S */
+            r_max_mol_L_s?: number | null;
+            /** Rho D Kg M3 */
+            rho_d_kg_m3?: number | null;
+            /** Sigma N M */
+            sigma_N_m?: number | null;
+            solids?: components["schemas"]["SolidsSpec"] | null;
+            /**
+             * Support Evidence
+             * @description CFD or additional experiment near a threshold
+             * @default
+             */
+            support_evidence: string;
+            /**
+             * U Ratio Bulk
+             * @default 0.15
+             */
+            u_ratio_bulk: number;
+            /**
+             * U Ratio Impeller
+             * @default 0.5
+             */
+            u_ratio_impeller: number;
+            /**
+             * U Ratio Surface
+             * @default 0.05
+             */
+            u_ratio_surface: number;
+        };
+        /** MsaTrend */
+        MsaTrend: {
+            /** Check */
+            check: string;
+            /** Interpretation */
+            interpretation: string;
+            /** Observed */
+            observed: string;
+            /** Pattern */
+            pattern: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "consistent" | "discrepancy" | "pending";
+        };
+        /**
+         * MsaTriage
+         * @description Stage 0 answers (Table 5-1). ``answers`` is keyed by the question codes of the options.
+         */
+        MsaTriage: {
+            /** Addition Mode */
+            addition_mode?: ("batch" | "gradual" | "dump" | "in_situ" | "unknown") | null;
+            /** Answers */
+            answers?: {
+                [key: string]: components["schemas"]["MsaAnswer"];
+            };
+            /**
+             * Approval Times
+             * @description When each approval / sign-off was given (ISO timestamp)
+             */
+            approval_times?: {
+                [key: string]: string;
+            };
+            /**
+             * Chemist Approved
+             * @default false
+             */
+            chemist_approved: boolean;
+            /**
+             * Dev Phase
+             * @default
+             */
+            dev_phase: string;
+            /**
+             * Feed Conc
+             * @default
+             */
+            feed_conc: string;
+            /** Feed Pipe Id Mm */
+            feed_pipe_id_mm?: number | null;
+            /** Feed Point */
+            feed_point?: ("surface" | "bulk" | "impeller" | "unknown") | null;
+            /** Feed Time Min */
+            feed_time_min?: number | null;
+            /**
+             * Fixed Feed Nozzle
+             * @default false
+             */
+            fixed_feed_nozzle: boolean;
+            /**
+             * Gap Owners
+             * @description Gap code -> owner and due date
+             */
+            gap_owners?: {
+                [key: string]: string;
+            };
+            /**
+             * Gas Notes
+             * @description Gas, role, pressure, flow
+             * @default
+             */
+            gas_notes: string;
+            /**
+             * Ll Notes
+             * @description Phase identities, volume ratio, continuous phase, PTC
+             * @default
+             */
+            ll_notes: string;
+            /** Meaningful Change */
+            meaningful_change?: number | null;
+            /**
+             * Method
+             * @default
+             */
+            method: string;
+            /** Nonstandard Geometry */
+            nonstandard_geometry?: string[];
+            /**
+             * Operation Type
+             * @default
+             */
+            operation_type: string;
+            /**
+             * Phase Notes
+             * @default
+             */
+            phase_notes: string;
+            /** Phase Roles */
+            phase_roles?: {
+                [key: string]: string;
+            };
+            /** Phases */
+            phases?: string[];
+            /**
+             * Primary Response
+             * @default
+             */
+            primary_response: string;
+            /** Rate Class */
+            rate_class?: ("seconds" | "minutes" | "hours" | "unknown") | null;
+            /**
+             * Rate Data
+             * @default
+             */
+            rate_data: string;
+            /**
+             * Response Name
+             * @default
+             */
+            response_name: string;
+            /**
+             * Response Rationale
+             * @default
+             */
+            response_rationale: string;
+            /**
+             * Reviewer Approved
+             * @default false
+             */
+            reviewer_approved: boolean;
+            safe_N_rpm?: components["schemas"]["MsaRange"];
+            safe_P_bar?: components["schemas"]["MsaRange"];
+            safe_T_C?: components["schemas"]["MsaRange"];
+            safe_feed_time_min?: components["schemas"]["MsaRange"];
+            /**
+             * Safety Reviewer
+             * @default
+             */
+            safety_reviewer: string;
+            /**
+             * Safety Signed Off
+             * @default false
+             */
+            safety_signed_off: boolean;
+            /** Scale Current L */
+            scale_current_L?: number | null;
+            /** Scale Target L */
+            scale_target_L?: number | null;
+            /**
+             * Secondary Response
+             * @default
+             */
+            secondary_response: string;
+            /**
+             * Solids Notes
+             * @description Solid role, loading, density, particle-size range
+             * @default
+             */
+            solids_notes: string;
+            /** Supply Mode */
+            supply_mode?: ("headspace" | "sparger" | "unknown") | null;
+            /**
+             * Unit
+             * @default
+             */
+            unit: string;
+            /** Vessel Changes */
+            vessel_changes?: string[];
+        };
+        /** MsaVariable */
+        MsaVariable: {
+            /** Detail */
+            detail: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "critical" | "warning" | "caution" | "ok" | "unknown" | "info";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "response" | "no_response" | "inconclusive" | "pending";
+            /** Variable */
+            variable: string;
+        };
+        /** MsaVerdict */
+        MsaVerdict: {
+            /** Detail */
+            detail: string;
+            /** Headline */
+            headline: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "critical" | "warning" | "caution" | "ok" | "unknown" | "info";
+        };
+        /** MsaWorstCase */
+        MsaWorstCase: {
+            /** N Rpm */
+            N_rpm?: number | null;
+            /** V L */
+            V_L?: number | null;
+            /** Feed Location */
+            feed_location?: ("surface" | "bulk" | "impeller") | null;
+            /** Feed Time Min */
+            feed_time_min?: number | null;
+            /**
+             * Notes
+             * @default
+             */
+            notes: string;
         };
         /** OptionItem */
         OptionItem: {
@@ -6474,6 +7906,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    msa_assess_api_v1_msa_assess_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MsaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MsaResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    msa_options_api_v1_msa_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MsaOptions"];
                 };
             };
         };

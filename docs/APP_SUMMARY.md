@@ -31,6 +31,7 @@ results as PDF reports.
 |---|---|
 | **Bourne Protocol** | Experimental mixing-sensitivity screen: plans Tests 1–3 (impeller speed, feed rate, feed location), assesses measured KPI responses and runs the decision tree to identify the controlling mixing scale. See §2.2. |
 | **Reaction Sensitivity Protocol** | Step-by-step decision tree combining the Bourne result, kinetics, phases, feed mode, competing reactions, heat effects and Damköhler numbers into a mixing-sensitivity verdict. See §2.3. |
+| **Mixing Sensitivity Analysis** | Staged workflow of the Reaction Mixing Sensitivity Assessment protocol (v0.16): Stage 0 triage, Stage 1 chemistry and kinetics, Stage 2 screening experiments, Stage 3 time scales and Damköhler numbers, Stage 4 scale-up criterion, Stage 5 confirmation, with a gate after each stage and a PDF report. See §2.5. |
 | **Crystallization Sensitivity Protocol** | Placeholder for an equivalent crystallization workflow (work in progress). |
 | **Vessel Assessment** | Full single-vessel analysis at an operating point: hydrodynamics (Re, P/V, tip speed, blend time, micromixing time), Damköhler numbers, gas–liquid / solid–liquid mass-transfer capacity, solids suspension (N/N_js), dosing/filling dynamics, temperature profile, "solve for" N or V, operating envelope and 3D response surfaces. |
 | **Vessel Comparison** | Side-by-side operating envelopes for several vessels, scale-up matching of a basis vessel's parameter (e.g. P/V, tip speed) on other vessels, fed-batch feed plan and heat-balance summary. |
@@ -185,6 +186,43 @@ Conclusions from the protocol are confirmed at the target scale with **Vessel As
 **Vessel Comparison** (matching P/V, tip speed or other parameters between lab and plant
 vessels). Blend time grows roughly as T^⅔ at constant P/V, so Da_macro must be re-checked at
 each scale.
+
+### 2.5 Mixing Sensitivity Analysis (staged protocol, v0.16)
+
+A second, fuller workflow at `/app/mixing-sensitivity-analysis` implements
+[`docs/Mixing_Sensitivity_Protocol_v0.16.docx`](Mixing_Sensitivity_Protocol_v0.16.docx). It
+answers the same two questions as §2.1 (is the step mixing-sensitive, and can the chosen
+reactor run it) but as six stages, each ending at a gate with an explicit checklist. The page
+recalculates as it is filled in.
+
+| Stage | What the user provides | What the page returns | Gate |
+|---|---|---|---|
+| **0 Triage** | Blocks A–M of the protocol: step identity, response to protect, phases, addition, closure questions (answer, confidence, rationale, evidence), equipment change, safe ranges | Mechanism tags with the answers that set them, information gaps with owners, Stage 1 requests and Stage 2 suggestions | Incomplete / Safety review / Potentially sensitive → Stage 1 / Low risk → standard scale-up (needs both approvals) |
+| **1 Chemistry and kinetics** | Reaction network and pathway, sampling point, quench, LOQ, independent baseline runs, specification limit, kinetic information | Baseline mean and s, 3s, recommended meaningful change, t_R with bounds and confidence, the hypothesis to test | Response defined and detectable (≥ 3s); t_R known or bounded (or a scouting screen in parallel) |
+| **2 Screening** | Lab vessel, centre point, physical limits, feed, ε_loc/ε̄, the response of each run, phase-specific runs | Run table (P/m, N, t_f, location, ε_loc/ε̄) held inside the safe ranges, classification per variable, candidate mechanism, critical feed time | Conclusive when every run is recorded, the feed-time plateau is located and the tagged phase-specific runs are done |
+| **3 Time scales and Da** | Plant vessel (or provisional defaults), plant feed, local values from CFD, multiphase data | Da for every mechanism at every screening run and at the plant, comparison with the screening trends, correlation-versus-CFD decision, classification | Consistent (or the discrepancy explained); insensitive only with no response and all plant Da < 0.1 including the t_R uncertainty |
+| **4 Scale-up criterion** | Worst-case plant condition, secondary checks, fit-gap option | The rows of the criteria table that apply, their evaluation at the set-point and worst case, derived set-points, the standard-rule matrix for the actual scale ratio | Criterion met with margin, or fit-gap option A / B / C chosen |
+| **5 Confirmation** | Confirmation run, CPPs, NOR / PAR inputs, monitoring, open risks, technical review | Lab settings that reproduce the plant limiting ratio, acceptance check | A technical reviewer other than the assessor accepts the evidence |
+
+Reuse: the lab and plant vessels come from the Vessel Database through the Bourne Protocol
+system (`core.services.bourne_system`), the run settings use `core.bourne_plan`, and the
+suspension, k_La and drop-size values use the existing correlations. New code:
+[`core/msa_catalog.py`](../core/msa_catalog.py) (protocol text and pick lists),
+[`core/msa_rules.py`](../core/msa_rules.py) (stage rules and gates, pure functions),
+[`core/msa_services.py`](../core/msa_services.py) and [`reports/msa_pdf.py`](../reports/msa_pdf.py),
+exposed as `GET /msa/options`, `POST /msa/assess` and `POST /reports/msa`.
+
+Record keeping: the page has no server-side store. A version of the assessment is its exported
+case file (JSON) and PDF report; "New version" raises the record version, links the previous
+one and clears the approvals. The record holds the project, process version, assessor, record
+version and date; the technical reviewer is named in Stage 5.
+
+Navigation: a road-map panel beside the workflow lists the record, the six stages (with their
+gate status) and the summary, marks the section being read and jumps to any section. Each stage
+is grouped into sub-sections; panels and sub-sections can be collapsed.
+
+Wording: the page text is deliberately short and carries no protocol section, table or figure
+numbers; the protocol document remains the detailed reference.
 
 ---
 

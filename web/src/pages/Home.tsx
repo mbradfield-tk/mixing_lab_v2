@@ -1,16 +1,84 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import { api, unwrap } from "../api/client";
-import { Card, MenuIcon, PageLink } from "../components/ui";
-import { logoUrl } from "../nav";
+import { Card } from "../components/ui";
+import { logoUrl, menuIcon, navItem } from "../nav";
 
-function Entry({ pageKey, children }: { pageKey: string; children: string }) {
+/** The pages of the app by group, each with the short description shown on its tile. */
+export const HOME_SECTIONS: { title: string; pages: { key: string; text: string }[] }[] = [
+  {
+    title: "Databases",
+    pages: [
+      {
+        key: "Vessel_Database",
+        text: "Library of vessel geometries (tank, impeller, jacket, materials, operating ranges) used by all assessment tools.",
+      },
+      {
+        key: "Materials",
+        text: "Fluid (solvent) and solid-particle property databases, with solvent temperature correlations and a miscibility screen.",
+      },
+      { key: "Reaction_Database", text: "Reaction kinetics, schemes, heats of reaction and operating conditions." },
+    ],
+  },
+  {
+    title: "Assessment tools",
+    pages: [
+      {
+        key: "Vessel_Assessment",
+        text: "Full single-vessel analysis: hydrodynamics, Damköhler numbers, mass transfer, solid suspension, heat balance, operating envelope and 3D response surfaces, with PDF export.",
+      },
+      {
+        key: "Vessel_Comparison",
+        text: "Side-by-side envelopes for several vessels plus scale-up matching between scales.",
+      },
+      {
+        key: "Bourne_Protocol",
+        text: "Experimental screen for mixing sensitivity: impeller speed, feed rate and feed location tests.",
+      },
+      {
+        key: "Mixing_Sensitivity",
+        text: "Step-by-step decision tree combining kinetics, phases and heat effects into a mixing-sensitivity verdict.",
+      },
+      {
+        key: "Mixing_Sensitivity_Analysis",
+        text: "Staged workflow with a gate after each stage, from triage and screening experiments to scale-up criterion and confirmation: is the reaction mixing-sensitive, and can the chosen reactor run it?",
+      },
+      {
+        key: "Crystallization_Sensitivity",
+        text: "Mixing-sensitivity workflow for crystallization process development (work in progress).",
+      },
+    ],
+  },
+  {
+    title: "Utilities",
+    pages: [
+      {
+        key: "Heat_Transfer",
+        text: "Batch heating / cooling temperature and duty profiles, and heat-transfer-coefficient estimation.",
+      },
+      {
+        key: "Recorded_Results",
+        text: "View, filter and export the case results saved from the analysis pages during this browser session.",
+      },
+      { key: "Unit_Converter", text: "Engineering unit conversions (pressure, viscosity, energy, agitation, and more)." },
+      {
+        key: "Equations_Reference",
+        text: "Every correlation used in the app, with symbols, units and literature references.",
+      },
+    ],
+  },
+];
+
+/** One page as a tile: the whole tile is the link, named by the page and described by its text. */
+export function PageTile({ pageKey, children }: { pageKey: string; children: string }) {
+  const item = navItem(pageKey);
+  const id = `page-tile-${pageKey}`;
   return (
-    <li>
-      <strong>
-        <MenuIcon pageKey={pageKey} /> <PageLink pageKey={pageKey} />
-      </strong>{" "}
-      — {children}
-    </li>
+    <Link to={item.path} className="page-tile" aria-labelledby={id} aria-describedby={`${id}-text`}>
+      <img className="page-tile-icon" src={menuIcon(pageKey)} alt="" />
+      <h3 id={id}>{item.label}</h3>
+      <p id={`${id}-text`}>{children}</p>
+    </Link>
   );
 }
 
@@ -32,89 +100,35 @@ export function Home() {
           <strong>Mixing Lab</strong> helps you check whether a reaction is sensitive to mixing, assess and compare agitated
           vessels, plan scale-up, and export the results as PDF reports.
         </p>
-        <p>
-          Use the menu on the left to navigate between sections.
-        </p>
+        <p>Open a page from its tile below, or from the menu.</p>
       </Card>
 
-      <div className="grid-2">
-        <Card title="Databases">
-          <ul>
-            <Entry pageKey="Vessel_Database">
-              library of vessel geometries (tank, impeller, jacket, materials, operating ranges)
-              used by all assessment tools.
-            </Entry>
-            <Entry pageKey="Fluid_Database">
-              solvent physical properties with temperature correlations and a
-              solvent-miscibility screening tool.
-            </Entry>
-            <Entry pageKey="Reaction_Database">
-              reaction kinetics, schemes, heats of reaction and operating conditions.
-            </Entry>
-            <Entry pageKey="Particle_Database">
-              particle size and density data for solid-suspension calculations.
-            </Entry>
-          </ul>
+      {HOME_SECTIONS.map((section) => (
+        <Card key={section.title} title={section.title}>
+          <div className="page-tiles">
+            {section.pages.map((page) => (
+              <PageTile key={page.key} pageKey={page.key}>
+                {page.text}
+              </PageTile>
+            ))}
+          </div>
         </Card>
-        <Card title="Assessment tools">
-          <ul>
-            <Entry pageKey="Vessel_Assessment">
-              full single-vessel analysis: hydrodynamics, Damköhler numbers, mass-transfer capacity
-              screen, solid suspension, heat balance, an operating-envelope chart and interactive
-              3D response surfaces, with PDF export.
-            </Entry>
-            <Entry pageKey="Vessel_Comparison">
-              side-by-side envelopes for several vessels plus scale-up matching between scales.
-            </Entry>
-            <Entry pageKey="Bourne_Protocol">
-              experimental screen for mixing sensitivity (impeller speed, feed rate and feed
-              location tests).
-            </Entry>
-            <Entry pageKey="Mixing_Sensitivity">
-              step-by-step decision tree combining kinetics, phases and heat effects into a
-              mixing-sensitivity verdict.
-            </Entry>
-            <Entry pageKey="Crystallization_Sensitivity">
-              mixing-sensitivity workflow for crystallization process development (work in
-              progress).
-            </Entry>
-          </ul>
-        </Card>
-      </div>
+      ))}
 
-      <div className="grid-2">
-        <Card title="Utilities">
-          <ul>
-            <Entry pageKey="Heat_Transfer">
-              batch heating/cooling temperature and duty profiles, and heat-transfer-coefficient
-              estimation.
-            </Entry>
-            <Entry pageKey="Recorded_Results">
-              view, filter and export the case results saved from the analysis pages during this browser session.
-            </Entry>
-            <Entry pageKey="Unit_Converter">
-              engineering unit conversions (pressure, viscosity, energy, agitation, and more).
-            </Entry>
-            <Entry pageKey="Equations_Reference">
-              every correlation used in the app, with symbols, units and literature references.
-            </Entry>
-          </ul>
-        </Card>
-        <Card title="Version">
-          <ul>
-            <li>
-              <strong>Version:</strong> {version.data?.version ?? "…"}
-            </li>
-            <li>
-              <strong>Released:</strong> {version.data?.release_date ?? "…"}
-            </li>
-            <li>
-              <strong>Framework:</strong> React + FastAPI (Python 3.12)
-            </li>
-          </ul>
-          <p>For questions, feedback or new-feature requests, contact Michael Bradfield.</p>
-        </Card>
-      </div>
+      <Card title="Version">
+        <ul>
+          <li>
+            <strong>Version:</strong> {version.data?.version ?? "…"}
+          </li>
+          <li>
+            <strong>Released:</strong> {version.data?.release_date ?? "…"}
+          </li>
+          <li>
+            <strong>Framework:</strong> React + FastAPI (Python 3.12)
+          </li>
+        </ul>
+        <p>For questions, feedback or new-feature requests, contact Michael Bradfield.</p>
+      </Card>
     </>
   );
 }

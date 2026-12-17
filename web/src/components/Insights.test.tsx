@@ -54,4 +54,22 @@ describe("insight helpers", () => {
     expect(widths.map((w) => Math.round(w))).toEqual([40, 20, 40]);
     expect(container.querySelector(".log-marker")?.textContent).toBe("Da micro 1.5");
   });
+
+  it("puts a log-scale marker on the other row from a close left neighbour", () => {
+    const { container } = render(
+      <LogScale
+        min={1e-3}
+        max={1000}
+        zones={[{ to: 1000, label: "A", tone: "ok" }]}
+        markers={[
+          { label: "far", value: 0.005 },
+          { label: "a", value: 1 },
+          { label: "b", value: 2 },
+          { label: "c", value: 7 },
+        ]}
+      />,
+    );
+    const rows = [...container.querySelectorAll<HTMLElement>(".log-marker")].map((m) => m.style.bottom);
+    expect(rows).toEqual(["0px", "0px", "26px", "0px"]);
+  });
 });

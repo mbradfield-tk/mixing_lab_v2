@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { api, ApiError, unwrap } from "../api/client";
 import { clearToken, getToken, setToken, subscribeToken } from "../api/token";
 import { Card } from "./ui";
@@ -13,8 +13,13 @@ export async function login(username: string, password: string): Promise<void> {
   setToken(res.access_token, res.expires_in_s);
 }
 
-/** Unlock / lock panel, as on the Taipy database pages. */
-export function AdminPanel() {
+const LOCKED = "🔒 Editing is locked. Unlock with admin credentials to modify the database.";
+
+/**
+ * Unlock / lock panel, as on the Taipy database pages. ``children`` are admin-only tools, rendered
+ * only while editing is unlocked; ``locked`` replaces the hint shown while it is locked.
+ */
+export function AdminPanel({ children, locked = LOCKED }: { children?: ReactNode; locked?: string }) {
   const isAdmin = useIsAdmin();
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
@@ -47,10 +52,11 @@ export function AdminPanel() {
           <button type="button" onClick={() => clearToken()}>
             Lock editing
           </button>
+          {children && <div className="admin-tools">{children}</div>}
         </>
       ) : (
         <form onSubmit={unlock}>
-          <p>{error ?? "🔒 Editing is locked. Unlock with admin credentials to modify the database."}</p>
+          <p>{error ?? locked}</p>
           <div className="form-row admin-row">
             <label>
               Admin username

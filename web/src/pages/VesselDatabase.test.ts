@@ -6,8 +6,10 @@ import {
   defaultRpm,
   fillSliderRange,
   fillStatus,
+  groupFacts,
   groupVessels,
   rpmSliderRange,
+  searchVessels,
   specGroups,
   splitLabel,
   vesselRatios,
@@ -120,6 +122,38 @@ describe("Database Explorer cards", () => {
       "Manufacturing",
     ]);
     expect(cardFacts({ V_L_max: null, impeller_count: "", scale: null }).map((f) => f.value)).toEqual(["–", "–", "–"]);
+  });
+
+  it("groupFacts: span of the max volumes and the scales from lab to manufacturing", () => {
+    const facts = (rows: Parameters<typeof groupFacts>[0]) => groupFacts(rows).map((f) => f.value);
+    expect(
+      facts([
+        { V_L_max: 2000, scale: "Manufacturing" },
+        { V_L_max: null, V_L: 0.1, scale: "Lab" },
+        { V_L_max: 30, scale: "Pilot" },
+        { V_L_max: "", scale: "Lab" },
+      ]),
+    ).toEqual(["0.1 – 2,000 L", "Lab, Pilot, Manufacturing"]);
+    expect(facts([{ V_L_max: 1, scale: "Lab" }, { V_L_max: 1, scale: "" }])).toEqual(["1 L", "Lab"]);
+    expect(facts([{ V_L_max: null, scale: null }])).toEqual(["–", "–"]);
+  });
+
+  it("searchVessels: every word must be in the owner, location, name, tag or reactor ID", () => {
+    const rows = [
+      { reactor_name: "Cambrex R-B01", tag: "R-B01", reactor_id: "RX-004", owner: "Cambrex", location: "High Point" },
+      { reactor_name: "Cambrex R-101", tag: "R-101", reactor_id: "RX-020", owner: "Cambrex", location: "Milan", scale: "Pilot" },
+      { reactor_name: "TMA EasyMax-102", tag: "", reactor_id: "RX-015", owner: "Takeda", location: "TMA" },
+      { reactor_name: "", tag: "R-999", reactor_id: "RX-099", owner: "Cambrex", location: "Milan" },
+    ];
+    const found = (q: string) => searchVessels(rows, q).map((r) => r.reactor_name);
+    expect(found("cambrex")).toEqual(["Cambrex R-101", "Cambrex R-B01"]);
+    expect(found("  MILAN r-1 ")).toEqual(["Cambrex R-101"]);
+    expect(found("point cambrex")).toEqual(["Cambrex R-B01"]);
+    expect(found("rx-015")).toEqual(["TMA EasyMax-102"]);
+    expect(found("r-b01")).toEqual(["Cambrex R-B01"]);
+    expect(found("pilot")).toEqual([]); // other columns are not searched
+    expect(found("r-999")).toEqual([]); // unnamed rows are not vessels
+    expect(found("   ")).toEqual([]);
   });
 });
 

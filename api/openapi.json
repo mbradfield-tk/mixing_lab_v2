@@ -4574,6 +4574,3710 @@
         "title": "MessageOut",
         "type": "object"
       },
+      "MsaAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "enum": [
+                  "yes",
+                  "no",
+                  "unknown",
+                  "na"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None = not yet answered",
+            "title": "Answer"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "enum": [
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "detail": {
+            "default": "",
+            "description": "e.g. the impurity formed or the attribute affected",
+            "title": "Detail",
+            "type": "string"
+          },
+          "evidence": {
+            "default": "",
+            "description": "Experiment ID, batch record or report",
+            "title": "Evidence",
+            "type": "string"
+          },
+          "rationale": {
+            "default": "",
+            "title": "Rationale",
+            "type": "string"
+          }
+        },
+        "title": "MsaAnswer",
+        "type": "object"
+      },
+      "MsaBlock": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "question": {
+            "title": "Question",
+            "type": "string"
+          },
+          "shown_if": {
+            "title": "Shown If",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "triggers": {
+            "title": "Triggers",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "title",
+          "question",
+          "triggers",
+          "shown_if"
+        ],
+        "title": "MsaBlock",
+        "type": "object"
+      },
+      "MsaCatalystRun": {
+        "additionalProperties": false,
+        "properties": {
+          "R_obs_mol_L_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Obs Mol L S"
+          },
+          "w_kg_m3": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "W Kg M3"
+          }
+        },
+        "title": "MsaCatalystRun",
+        "type": "object"
+      },
+      "MsaCatalystTest": {
+        "additionalProperties": false,
+        "properties": {
+          "gl_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gl Share"
+          },
+          "intercept": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intercept"
+          },
+          "kla_1_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kla 1 S"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "slope": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slope"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "slope",
+          "intercept",
+          "r2",
+          "kla_1_s",
+          "gl_share",
+          "text"
+        ],
+        "title": "MsaCatalystTest",
+        "type": "object"
+      },
+      "MsaCfdRow": {
+        "additionalProperties": false,
+        "properties": {
+          "cfd": {
+            "title": "Cfd",
+            "type": "boolean"
+          },
+          "decision": {
+            "title": "Decision",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "situation": {
+            "title": "Situation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "situation",
+          "cfd",
+          "decision",
+          "reason"
+        ],
+        "title": "MsaCfdRow",
+        "type": "object"
+      },
+      "MsaCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "note": {
+            "default": "",
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pass",
+              "fail",
+              "pending",
+              "na"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "status"
+        ],
+        "title": "MsaCheck",
+        "type": "object"
+      },
+      "MsaChemistry": {
+        "additionalProperties": false,
+        "description": "Stage 1: reaction network, response definition and reaction time.",
+        "properties": {
+          "baseline_runs": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Baseline Runs",
+            "type": "array"
+          },
+          "c_a0_mol_L": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "C A0 Mol L",
+            "type": "number"
+          },
+          "direction": {
+            "anyOf": [
+              {
+                "enum": [
+                  "increase",
+                  "decrease",
+                  "either"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How poor mixing moves the response; None = from the response type",
+            "title": "Direction"
+          },
+          "half_life_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Half Life S"
+          },
+          "held_constant": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Held Constant",
+            "type": "array"
+          },
+          "held_constant_other": {
+            "default": "",
+            "title": "Held Constant Other",
+            "type": "string"
+          },
+          "k": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "K",
+            "type": "number"
+          },
+          "loq": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Loq"
+          },
+          "order": {
+            "default": "2",
+            "enum": [
+              "0",
+              "1",
+              "2",
+              "pseudo-1",
+              "pseudo-2"
+            ],
+            "title": "Order",
+            "type": "string"
+          },
+          "pathway": {
+            "default": "",
+            "description": "What forms where the added reagent is in local excess",
+            "title": "Pathway",
+            "type": "string"
+          },
+          "quench": {
+            "default": "",
+            "title": "Quench",
+            "type": "string"
+          },
+          "reaction_scheme": {
+            "default": "",
+            "title": "Reaction Scheme",
+            "type": "string"
+          },
+          "safe_ranges_agreed": {
+            "default": false,
+            "title": "Safe Ranges Agreed",
+            "type": "boolean"
+          },
+          "sampling_point": {
+            "default": "",
+            "title": "Sampling Point",
+            "type": "string"
+          },
+          "scouting_screen": {
+            "default": false,
+            "title": "Scouting Screen",
+            "type": "boolean"
+          },
+          "secondary_responses": {
+            "default": "",
+            "title": "Secondary Responses",
+            "type": "string"
+          },
+          "side_reactions": {
+            "default": "",
+            "title": "Side Reactions",
+            "type": "string"
+          },
+          "spec_fraction_pct": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 20.0,
+            "title": "Spec Fraction Pct"
+          },
+          "spec_limit": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spec Limit"
+          },
+          "step_type": {
+            "default": "",
+            "title": "Step Type",
+            "type": "string"
+          },
+          "t_r_low_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lower bound of the reaction time",
+            "title": "T R Low S"
+          },
+          "t_r_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Reaction time, or its upper bound",
+            "title": "T R S"
+          },
+          "tr_source": {
+            "default": "none",
+            "enum": [
+              "rate_constant",
+              "half_life",
+              "direct",
+              "calorimetry",
+              "qualitative",
+              "none"
+            ],
+            "title": "Tr Source",
+            "type": "string"
+          }
+        },
+        "title": "MsaChemistry",
+        "type": "object"
+      },
+      "MsaConfirmation": {
+        "additionalProperties": false,
+        "description": "Stage 5: confirmation run, report content and review.",
+        "properties": {
+          "N_rpm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Rpm"
+          },
+          "acceptance_limit": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acceptance Limit"
+          },
+          "cpp_notes": {
+            "default": "",
+            "title": "Cpp Notes",
+            "type": "string"
+          },
+          "cpps": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cpps",
+            "type": "array"
+          },
+          "criteria_agreed": {
+            "default": false,
+            "title": "Criteria Agreed",
+            "type": "boolean"
+          },
+          "deviation_notes": {
+            "default": "",
+            "title": "Deviation Notes",
+            "type": "string"
+          },
+          "feed_location": {
+            "anyOf": [
+              {
+                "enum": [
+                  "surface",
+                  "bulk",
+                  "impeller"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Location"
+          },
+          "feed_time_min": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Time Min"
+          },
+          "limiting_mechanism": {
+            "default": "",
+            "description": "Controlling mechanism whose plant ratio the run reproduces; '' = the first controlling mechanism",
+            "title": "Limiting Mechanism",
+            "type": "string"
+          },
+          "monitoring": {
+            "default": "",
+            "title": "Monitoring",
+            "type": "string"
+          },
+          "nor_par": {
+            "default": "",
+            "title": "Nor Par",
+            "type": "string"
+          },
+          "open_risks": {
+            "default": "",
+            "title": "Open Risks",
+            "type": "string"
+          },
+          "response": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response"
+          },
+          "review_accepted": {
+            "default": false,
+            "title": "Review Accepted",
+            "type": "boolean"
+          },
+          "review_date": {
+            "default": "",
+            "title": "Review Date",
+            "type": "string"
+          }
+        },
+        "title": "MsaConfirmation",
+        "type": "object"
+      },
+      "MsaCriterion": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "criterion": {
+            "title": "Criterion",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "scenario": {
+            "title": "Scenario",
+            "type": "string"
+          },
+          "secondary": {
+            "title": "Secondary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "scenario",
+          "criterion",
+          "secondary",
+          "reason"
+        ],
+        "title": "MsaCriterion",
+        "type": "object"
+      },
+      "MsaEvaluation": {
+        "additionalProperties": false,
+        "properties": {
+          "lab": {
+            "title": "Lab",
+            "type": "string"
+          },
+          "mechanism": {
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "plant": {
+            "title": "Plant",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "string"
+          },
+          "requirement": {
+            "title": "Requirement",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "met",
+              "not_met",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "worst": {
+            "title": "Worst",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mechanism",
+          "quantity",
+          "lab",
+          "plant",
+          "worst",
+          "requirement",
+          "status",
+          "note"
+        ],
+        "title": "MsaEvaluation",
+        "type": "object"
+      },
+      "MsaExtraRun": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "default": "",
+            "title": "Level",
+            "type": "string"
+          },
+          "response": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response"
+          },
+          "system": {
+            "default": "",
+            "description": "Mechanism tag of the phase-specific variable",
+            "title": "System",
+            "type": "string"
+          },
+          "variable": {
+            "default": "",
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "title": "MsaExtraRun",
+        "type": "object"
+      },
+      "MsaGap": {
+        "additionalProperties": false,
+        "properties": {
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "unknown",
+              "evidence",
+              "safety"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "block",
+          "kind",
+          "text"
+        ],
+        "title": "MsaGap",
+        "type": "object"
+      },
+      "MsaGate": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "checklist": {
+            "items": {
+              "$ref": "#/components/schemas/MsaCheck"
+            },
+            "title": "Checklist",
+            "type": "array"
+          },
+          "detail": {
+            "default": "",
+            "title": "Detail",
+            "type": "string"
+          },
+          "gate": {
+            "title": "Gate",
+            "type": "integer"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "critical",
+              "warning",
+              "caution",
+              "ok",
+              "unknown",
+              "info"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "incomplete",
+              "review",
+              "pending",
+              "fail",
+              "proceed",
+              "exit",
+              "na"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "gate",
+          "status",
+          "kind",
+          "headline"
+        ],
+        "title": "MsaGate",
+        "type": "object"
+      },
+      "MsaOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "blocks": {
+            "items": {
+              "$ref": "#/components/schemas/MsaBlock"
+            },
+            "title": "Blocks",
+            "type": "array"
+          },
+          "limitations": {
+            "title": "Limitations",
+            "type": "string"
+          },
+          "lists": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/OptionItem"
+              },
+              "type": "array"
+            },
+            "description": "Pick lists by name",
+            "title": "Lists",
+            "type": "object"
+          },
+          "protocol_version": {
+            "title": "Protocol Version",
+            "type": "string"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/MsaQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "response_directions": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Response type -> default direction",
+            "title": "Response Directions",
+            "type": "object"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/MsaStageInfo"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "strings": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "description": "Plain choice / text lists by name",
+            "title": "Strings",
+            "type": "object"
+          },
+          "tables": {
+            "additionalProperties": {
+              "items": {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "description": "Reference tables of the protocol",
+            "title": "Tables",
+            "type": "object"
+          }
+        },
+        "required": [
+          "protocol_version",
+          "lists",
+          "strings",
+          "blocks",
+          "questions",
+          "stages",
+          "tables",
+          "response_directions",
+          "limitations"
+        ],
+        "title": "MsaOptions",
+        "type": "object"
+      },
+      "MsaPhaseScreen": {
+        "additionalProperties": false,
+        "properties": {
+          "indicates": {
+            "title": "Indicates",
+            "type": "string"
+          },
+          "system": {
+            "title": "System",
+            "type": "string"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          },
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Variables",
+            "type": "array"
+          }
+        },
+        "required": [
+          "tag",
+          "system",
+          "variables",
+          "indicates"
+        ],
+        "title": "MsaPhaseScreen",
+        "type": "object"
+      },
+      "MsaPlant": {
+        "additionalProperties": false,
+        "properties": {
+          "N_rpm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Rpm"
+          },
+          "Po": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 1.3,
+            "title": "Po"
+          },
+          "V_L": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V L"
+          },
+          "d_over_t": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.33,
+            "title": "D Over T"
+          },
+          "feed_location": {
+            "default": "surface",
+            "enum": [
+              "surface",
+              "bulk",
+              "impeller"
+            ],
+            "title": "Feed Location",
+            "type": "string"
+          },
+          "feed_pipe_id_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Pipe Id Mm"
+          },
+          "feed_time_min": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Time Min"
+          },
+          "feed_volume_L": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Volume L"
+          },
+          "kla_1_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kla 1 S"
+          },
+          "kla_source": {
+            "default": "measurement",
+            "enum": [
+              "correlation",
+              "cfd",
+              "measurement"
+            ],
+            "title": "Kla Source",
+            "type": "string"
+          },
+          "mode": {
+            "default": "provisional",
+            "enum": [
+              "vessel",
+              "provisional"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "phi": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "ε_loc/ε̄ at the feed point; None = rule of thumb",
+            "title": "Phi"
+          },
+          "phi_source": {
+            "default": "correlation",
+            "enum": [
+              "correlation",
+              "cfd",
+              "measurement"
+            ],
+            "title": "Phi Source",
+            "type": "string"
+          },
+          "pm_W_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.2,
+            "description": "Provisional: mean ε̄",
+            "title": "Pm W Kg"
+          },
+          "reactor": {
+            "default": "",
+            "title": "Reactor",
+            "type": "string"
+          },
+          "theta95_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Theta95 S"
+          },
+          "theta95_source": {
+            "default": "correlation",
+            "enum": [
+              "correlation",
+              "cfd",
+              "measurement"
+            ],
+            "title": "Theta95 Source",
+            "type": "string"
+          },
+          "u_m_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Local velocity at the feed point",
+            "title": "U M S"
+          },
+          "u_source": {
+            "default": "correlation",
+            "enum": [
+              "correlation",
+              "cfd",
+              "measurement"
+            ],
+            "title": "U Source",
+            "type": "string"
+          },
+          "vvm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Sparged gas rate; blank / 0 = headspace",
+            "title": "Vvm"
+          }
+        },
+        "title": "MsaPlant",
+        "type": "object"
+      },
+      "MsaPlantDa": {
+        "additionalProperties": false,
+        "properties": {
+          "classification": {
+            "title": "Classification",
+            "type": "string"
+          },
+          "da": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Da"
+          },
+          "hi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Upper value with the t_R uncertainty; None when open-ended",
+            "title": "Hi"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "critical",
+              "warning",
+              "caution",
+              "ok",
+              "unknown",
+              "info"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "mechanism": {
+            "title": "Mechanism",
+            "type": "string"
+          },
+          "near_threshold": {
+            "title": "Near Threshold",
+            "type": "boolean"
+          },
+          "open": {
+            "title": "Open",
+            "type": "boolean"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "symbol": {
+            "title": "Symbol",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "mechanism",
+          "symbol",
+          "da",
+          "hi",
+          "open",
+          "kind",
+          "classification",
+          "source",
+          "near_threshold",
+          "text"
+        ],
+        "title": "MsaPlantDa",
+        "type": "object"
+      },
+      "MsaQuestion": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "items": {
+              "$ref": "#/components/schemas/OptionItem"
+            },
+            "title": "Answers",
+            "type": "array"
+          },
+          "block": {
+            "title": "Block",
+            "type": "string"
+          },
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "block",
+          "text",
+          "detail",
+          "answers"
+        ],
+        "title": "MsaQuestion",
+        "type": "object"
+      },
+      "MsaRange": {
+        "additionalProperties": false,
+        "properties": {
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max"
+          },
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min"
+          }
+        },
+        "title": "MsaRange",
+        "type": "object"
+      },
+      "MsaReactionTime": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "title": "Basis",
+            "type": "string"
+          },
+          "bound": {
+            "anyOf": [
+              {
+                "enum": [
+                  "exact",
+                  "upper"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bound"
+          },
+          "confidence": {
+            "title": "Confidence",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "source_label": {
+            "title": "Source Label",
+            "type": "string"
+          },
+          "t_R_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T R S"
+          },
+          "t_low_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T Low S"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "source_label",
+          "t_R_s",
+          "t_low_s",
+          "bound",
+          "confidence",
+          "basis",
+          "text"
+        ],
+        "title": "MsaReactionTime",
+        "type": "object"
+      },
+      "MsaRecord": {
+        "additionalProperties": false,
+        "properties": {
+          "assessor": {
+            "default": "",
+            "title": "Assessor",
+            "type": "string"
+          },
+          "date": {
+            "default": "",
+            "title": "Date",
+            "type": "string"
+          },
+          "previous_version": {
+            "default": "",
+            "title": "Previous Version",
+            "type": "string"
+          },
+          "process_version": {
+            "default": "",
+            "title": "Process Version",
+            "type": "string"
+          },
+          "project_name": {
+            "default": "",
+            "title": "Project Name",
+            "type": "string"
+          },
+          "record_version": {
+            "default": "1",
+            "title": "Record Version",
+            "type": "string"
+          },
+          "step_id": {
+            "default": "",
+            "title": "Step Id",
+            "type": "string"
+          },
+          "technical_reviewer": {
+            "default": "",
+            "title": "Technical Reviewer",
+            "type": "string"
+          }
+        },
+        "title": "MsaRecord",
+        "type": "object"
+      },
+      "MsaRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "chemistry": {
+            "$ref": "#/components/schemas/MsaChemistry"
+          },
+          "confirmation": {
+            "$ref": "#/components/schemas/MsaConfirmation"
+          },
+          "fluid": {
+            "$ref": "#/components/schemas/FluidSpec"
+          },
+          "reaction_name": {
+            "default": "",
+            "title": "Reaction Name",
+            "type": "string"
+          },
+          "record": {
+            "$ref": "#/components/schemas/MsaRecord"
+          },
+          "scale_up": {
+            "$ref": "#/components/schemas/MsaScaleUp"
+          },
+          "screen": {
+            "$ref": "#/components/schemas/MsaScreen"
+          },
+          "timescales": {
+            "$ref": "#/components/schemas/MsaTimescales"
+          },
+          "triage": {
+            "$ref": "#/components/schemas/MsaTriage"
+          }
+        },
+        "title": "MsaRequest",
+        "type": "object"
+      },
+      "MsaResult": {
+        "additionalProperties": false,
+        "properties": {
+          "stage0": {
+            "$ref": "#/components/schemas/MsaStage0"
+          },
+          "stage1": {
+            "$ref": "#/components/schemas/MsaStage1"
+          },
+          "stage2": {
+            "$ref": "#/components/schemas/MsaStage2"
+          },
+          "stage3": {
+            "$ref": "#/components/schemas/MsaStage3"
+          },
+          "stage4": {
+            "$ref": "#/components/schemas/MsaStage4"
+          },
+          "stage5": {
+            "$ref": "#/components/schemas/MsaStage5"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/MsaSummary"
+          }
+        },
+        "required": [
+          "stage0",
+          "stage1",
+          "stage2",
+          "stage3",
+          "stage4",
+          "stage5",
+          "summary"
+        ],
+        "title": "MsaResult",
+        "type": "object"
+      },
+      "MsaRun": {
+        "additionalProperties": false,
+        "properties": {
+          "N_rpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Rpm"
+          },
+          "Re": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Re"
+          },
+          "delta": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delta"
+          },
+          "eps_loc_W_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eps Loc W Kg"
+          },
+          "feed_rate_mL_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Rate Ml Min"
+          },
+          "feed_time_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Time Min"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "location": {
+            "title": "Location",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "phi": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phi"
+          },
+          "pm_W_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm W Kg"
+          },
+          "pm_target_W_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Target W Kg"
+          },
+          "purpose": {
+            "title": "Purpose",
+            "type": "string"
+          },
+          "response": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response"
+          },
+          "significant": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Significant"
+          },
+          "t_E_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "T E S"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "purpose",
+          "N_rpm",
+          "pm_target_W_kg",
+          "pm_W_kg",
+          "Re",
+          "feed_time_min",
+          "feed_rate_mL_min",
+          "location",
+          "phi",
+          "eps_loc_W_kg",
+          "t_E_s",
+          "notes",
+          "response",
+          "delta",
+          "significant"
+        ],
+        "title": "MsaRun",
+        "type": "object"
+      },
+      "MsaScaleUp": {
+        "additionalProperties": false,
+        "description": "Stage 4: worst-case plant condition, secondary checks and the fit-gap option.",
+        "properties": {
+          "change_control_ref": {
+            "default": "",
+            "title": "Change Control Ref",
+            "type": "string"
+          },
+          "check_notes": {
+            "default": "",
+            "title": "Check Notes",
+            "type": "string"
+          },
+          "checks": {
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "title": "Checks",
+            "type": "object"
+          },
+          "fit_gap_notes": {
+            "default": "",
+            "title": "Fit Gap Notes",
+            "type": "string"
+          },
+          "fit_gap_option": {
+            "anyOf": [
+              {
+                "enum": [
+                  "A",
+                  "B",
+                  "C"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fit Gap Option"
+          },
+          "justification": {
+            "default": "",
+            "title": "Justification",
+            "type": "string"
+          },
+          "rescreened": {
+            "default": false,
+            "title": "Rescreened",
+            "type": "boolean"
+          },
+          "shear_measure": {
+            "default": "",
+            "title": "Shear Measure",
+            "type": "string"
+          },
+          "worst": {
+            "$ref": "#/components/schemas/MsaWorstCase"
+          }
+        },
+        "title": "MsaScaleUp",
+        "type": "object"
+      },
+      "MsaScreen": {
+        "additionalProperties": false,
+        "description": "Stage 2: laboratory reactor, centre point, limits and the responses of each run.",
+        "properties": {
+          "D_imp_m": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D Imp M"
+          },
+          "Np": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Np"
+          },
+          "V_L": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V L"
+          },
+          "baseline_location": {
+            "default": "impeller",
+            "enum": [
+              "surface",
+              "bulk",
+              "impeller"
+            ],
+            "title": "Baseline Location",
+            "type": "string"
+          },
+          "centre": {
+            "default": "default",
+            "enum": [
+              "plant",
+              "default",
+              "custom_pm",
+              "custom_rpm"
+            ],
+            "title": "Centre",
+            "type": "string"
+          },
+          "centre_pm_W_kg": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 0.2,
+            "title": "Centre Pm W Kg"
+          },
+          "centre_rpm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Rpm"
+          },
+          "extension_feed_time_min": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extension Feed Time Min"
+          },
+          "extra_runs": {
+            "items": {
+              "$ref": "#/components/schemas/MsaExtraRun"
+            },
+            "title": "Extra Runs",
+            "type": "array"
+          },
+          "feed_time_min": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Centre point t_f0",
+            "title": "Feed Time Min"
+          },
+          "feed_volume_mL": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Volume Ml"
+          },
+          "high_limit_reason": {
+            "default": "",
+            "title": "High Limit Reason",
+            "type": "string"
+          },
+          "low_limit_reason": {
+            "default": "",
+            "title": "Low Limit Reason",
+            "type": "string"
+          },
+          "n_high_limit_rpm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Onset of surface aeration / vortexing",
+            "title": "N High Limit Rpm"
+          },
+          "n_low_limit_rpm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "N_js, N_jd or flooding speed",
+            "title": "N Low Limit Rpm"
+          },
+          "other_location": {
+            "anyOf": [
+              {
+                "enum": [
+                  "surface",
+                  "bulk",
+                  "impeller"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Location"
+          },
+          "phi_bulk": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Phi Bulk",
+            "type": "number"
+          },
+          "phi_impeller": {
+            "default": 2.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Phi Impeller",
+            "type": "number"
+          },
+          "phi_source": {
+            "default": "correlation",
+            "enum": [
+              "correlation",
+              "cfd",
+              "measurement"
+            ],
+            "title": "Phi Source",
+            "type": "string"
+          },
+          "phi_surface": {
+            "default": 0.1,
+            "exclusiveMinimum": 0.0,
+            "title": "Phi Surface",
+            "type": "number"
+          },
+          "reactor": {
+            "default": "",
+            "title": "Reactor",
+            "type": "string"
+          },
+          "responses": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Responses",
+            "type": "object"
+          },
+          "test_reaction": {
+            "default": "",
+            "title": "Test Reaction",
+            "type": "string"
+          }
+        },
+        "title": "MsaScreen",
+        "type": "object"
+      },
+      "MsaStage0": {
+        "additionalProperties": false,
+        "properties": {
+          "fed": {
+            "title": "Fed",
+            "type": "boolean"
+          },
+          "gaps": {
+            "items": {
+              "$ref": "#/components/schemas/MsaGap"
+            },
+            "title": "Gaps",
+            "type": "array"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/MsaGate"
+          },
+          "hidden_blocks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hidden Blocks",
+            "type": "array"
+          },
+          "low_risk": {
+            "title": "Low Risk",
+            "type": "boolean"
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing",
+            "type": "array"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "incomplete",
+              "potentially_sensitive",
+              "low_risk"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "rule": {
+            "description": "Rule of Table 5-3 that set the result (0 = no low-risk exit)",
+            "title": "Rule",
+            "type": "integer"
+          },
+          "shown_blocks": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Shown Blocks",
+            "type": "array"
+          },
+          "stage1_requests": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stage1 Requests",
+            "type": "array"
+          },
+          "stage2_suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Stage2 Suggestions",
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "$ref": "#/components/schemas/MsaTag"
+            },
+            "title": "Tags",
+            "type": "array"
+          },
+          "underlying": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MsaGate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Rules 3-4 result while a safety review is open"
+          }
+        },
+        "required": [
+          "outcome",
+          "rule",
+          "gate",
+          "missing",
+          "shown_blocks",
+          "hidden_blocks",
+          "tags",
+          "notes",
+          "gaps",
+          "stage1_requests",
+          "stage2_suggestions",
+          "fed",
+          "low_risk"
+        ],
+        "title": "MsaStage0",
+        "type": "object"
+      },
+      "MsaStage1": {
+        "additionalProperties": false,
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "detectable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detectable"
+          },
+          "direction": {
+            "enum": [
+              "increase",
+              "decrease",
+              "either"
+            ],
+            "title": "Direction",
+            "type": "string"
+          },
+          "dosing_note": {
+            "description": "Whether the reaction is dosing-controlled",
+            "title": "Dosing Note",
+            "type": "string"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/MsaGate"
+          },
+          "hypothesis": {
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean"
+          },
+          "meaningful_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meaningful Change"
+          },
+          "n": {
+            "title": "N",
+            "type": "integer"
+          },
+          "recommended_change": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Larger of 3s and the fraction of the limit",
+            "title": "Recommended Change"
+          },
+          "s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "S"
+          },
+          "scouting": {
+            "title": "Scouting",
+            "type": "boolean"
+          },
+          "spec_part": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Agreed fraction of the specification limit",
+            "title": "Spec Part"
+          },
+          "t_R": {
+            "$ref": "#/components/schemas/MsaReactionTime"
+          },
+          "three_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Three S"
+          },
+          "typical_measurement": {
+            "title": "Typical Measurement",
+            "type": "string"
+          },
+          "typical_response": {
+            "title": "Typical Response",
+            "type": "string"
+          }
+        },
+        "required": [
+          "n",
+          "mean",
+          "s",
+          "three_s",
+          "spec_part",
+          "recommended_change",
+          "meaningful_change",
+          "detectable",
+          "direction",
+          "t_R",
+          "hypothesis",
+          "definition",
+          "dosing_note",
+          "typical_response",
+          "typical_measurement",
+          "scouting",
+          "gate"
+        ],
+        "title": "MsaStage1",
+        "type": "object"
+      },
+      "MsaStage2": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "string"
+          },
+          "candidates": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "centre_note": {
+            "title": "Centre Note",
+            "type": "string"
+          },
+          "centre_pm_W_kg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Centre Pm W Kg"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/MsaGate"
+          },
+          "interpretation": {
+            "title": "Interpretation",
+            "type": "string"
+          },
+          "phase_suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/MsaPhaseScreen"
+            },
+            "title": "Phase Suggestions",
+            "type": "array"
+          },
+          "pm_span": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pm Span"
+          },
+          "response_observed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Response Observed"
+          },
+          "run_table": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Run Table",
+            "type": "array"
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/MsaRun"
+            },
+            "title": "Runs",
+            "type": "array"
+          },
+          "tf_crit": {
+            "title": "Tf Crit",
+            "type": "string"
+          },
+          "variables": {
+            "items": {
+              "$ref": "#/components/schemas/MsaVariable"
+            },
+            "title": "Variables",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "window": {
+            "description": "Allowed speed window and what sets it",
+            "title": "Window",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blocked",
+          "centre_pm_W_kg",
+          "centre_note",
+          "window",
+          "runs",
+          "run_table",
+          "variables",
+          "candidates",
+          "interpretation",
+          "tf_crit",
+          "pm_span",
+          "warnings",
+          "phase_suggestions",
+          "response_observed",
+          "gate"
+        ],
+        "title": "MsaStage2",
+        "type": "object"
+      },
+      "MsaStage3": {
+        "additionalProperties": false,
+        "properties": {
+          "blocked": {
+            "title": "Blocked",
+            "type": "string"
+          },
+          "catalyst_test": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MsaCatalystTest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cfd": {
+            "items": {
+              "$ref": "#/components/schemas/MsaCfdRow"
+            },
+            "title": "Cfd",
+            "type": "array"
+          },
+          "classification": {
+            "enum": [
+              "pending",
+              "inconclusive",
+              "sensitive",
+              "insensitive"
+            ],
+            "title": "Classification",
+            "type": "string"
+          },
+          "controlling": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Controlling",
+            "type": "array"
+          },
+          "controlling_labels": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Controlling Labels",
+            "type": "array"
+          },
+          "da_table": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Da Table",
+            "type": "array"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/MsaGate"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Notes",
+            "type": "array"
+          },
+          "plant": {
+            "items": {
+              "$ref": "#/components/schemas/MsaPlantDa"
+            },
+            "title": "Plant",
+            "type": "array"
+          },
+          "plant_note": {
+            "title": "Plant Note",
+            "type": "string"
+          },
+          "prerequisites": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Prerequisites",
+            "type": "array"
+          },
+          "provisional": {
+            "title": "Provisional",
+            "type": "boolean"
+          },
+          "time_table": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Time Table",
+            "type": "array"
+          },
+          "trends": {
+            "items": {
+              "$ref": "#/components/schemas/MsaTrend"
+            },
+            "title": "Trends",
+            "type": "array"
+          }
+        },
+        "required": [
+          "blocked",
+          "plant_note",
+          "provisional",
+          "time_table",
+          "da_table",
+          "plant",
+          "trends",
+          "prerequisites",
+          "notes",
+          "controlling",
+          "controlling_labels",
+          "classification",
+          "headline",
+          "detail",
+          "cfd",
+          "catalyst_test",
+          "gate"
+        ],
+        "title": "MsaStage3",
+        "type": "object"
+      },
+      "MsaStage4": {
+        "additionalProperties": false,
+        "properties": {
+          "all_met": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "All Met"
+          },
+          "blocked": {
+            "title": "Blocked",
+            "type": "string"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/MsaCriterion"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "evaluation": {
+            "items": {
+              "$ref": "#/components/schemas/MsaEvaluation"
+            },
+            "title": "Evaluation",
+            "type": "array"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/MsaGate"
+          },
+          "matrix": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Matrix",
+            "type": "array"
+          },
+          "scale_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Ratio"
+          },
+          "setpoints": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Setpoints",
+            "type": "array"
+          }
+        },
+        "required": [
+          "blocked",
+          "criteria",
+          "evaluation",
+          "all_met",
+          "setpoints",
+          "matrix",
+          "scale_ratio",
+          "gate"
+        ],
+        "title": "MsaStage4",
+        "type": "object"
+      },
+      "MsaStage5": {
+        "additionalProperties": false,
+        "properties": {
+          "acceptance_text": {
+            "title": "Acceptance Text",
+            "type": "string"
+          },
+          "accepted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accepted"
+          },
+          "design": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Design",
+            "type": "array"
+          },
+          "gate": {
+            "$ref": "#/components/schemas/MsaGate"
+          },
+          "limiting": {
+            "description": "Mechanism whose plant limiting ratio must be reproduced",
+            "title": "Limiting",
+            "type": "string"
+          },
+          "matched": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Matched",
+            "type": "array"
+          },
+          "required": {
+            "title": "Required",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "required",
+          "limiting",
+          "design",
+          "matched",
+          "acceptance_text",
+          "accepted",
+          "gate"
+        ],
+        "title": "MsaStage5",
+        "type": "object"
+      },
+      "MsaStageInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "gate": {
+            "title": "Gate",
+            "type": "string"
+          },
+          "goal": {
+            "title": "Goal",
+            "type": "string"
+          },
+          "inputs": {
+            "title": "Inputs",
+            "type": "string"
+          },
+          "outputs": {
+            "title": "Outputs",
+            "type": "string"
+          },
+          "plant_data": {
+            "title": "Plant Data",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "title",
+          "goal",
+          "inputs",
+          "outputs",
+          "gate",
+          "plant_data"
+        ],
+        "title": "MsaStageInfo",
+        "type": "object"
+      },
+      "MsaStageStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "enum": [
+              "incomplete",
+              "review",
+              "pending",
+              "fail",
+              "proceed",
+              "exit",
+              "na"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "tone": {
+            "enum": [
+              "critical",
+              "warning",
+              "caution",
+              "ok",
+              "unknown",
+              "info"
+            ],
+            "title": "Tone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "stage",
+          "label",
+          "status",
+          "code",
+          "tone",
+          "detail"
+        ],
+        "title": "MsaStageStatus",
+        "type": "object"
+      },
+      "MsaSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/ActionOut"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "complete": {
+            "title": "Complete",
+            "type": "boolean"
+          },
+          "current_stage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Stage"
+          },
+          "scale_up_path": {
+            "items": {
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "object"
+            },
+            "title": "Scale Up Path",
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/components/schemas/MsaStageStatus"
+            },
+            "title": "Stages",
+            "type": "array"
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/MsaVerdict"
+          }
+        },
+        "required": [
+          "stages",
+          "verdict",
+          "actions",
+          "scale_up_path",
+          "current_stage",
+          "complete"
+        ],
+        "title": "MsaSummary",
+        "type": "object"
+      },
+      "MsaTag": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "tag": {
+            "title": "Tag",
+            "type": "string"
+          },
+          "triggers": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Triggers",
+            "type": "array"
+          },
+          "used_for": {
+            "title": "Used For",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "label",
+          "triggers",
+          "used_for"
+        ],
+        "title": "MsaTag",
+        "type": "object"
+      },
+      "MsaTimescales": {
+        "additionalProperties": false,
+        "description": "Stage 3: plant condition, local estimates and the multiphase data.",
+        "properties": {
+          "D_A_m2_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "D A M2 S"
+          },
+          "L_ratio": {
+            "default": 0.1,
+            "description": "Turbulence integral scale / impeller diameter",
+            "exclusiveMinimum": 0.0,
+            "title": "L Ratio",
+            "type": "number"
+          },
+          "c_B_mol_L": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C B Mol L"
+          },
+          "c_star_mol_L": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "C Star Mol L"
+          },
+          "catalyst_test": {
+            "items": {
+              "$ref": "#/components/schemas/MsaCatalystRun"
+            },
+            "title": "Catalyst Test",
+            "type": "array"
+          },
+          "catalyst_w_kg_m3": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Catalyst W Kg M3"
+          },
+          "coalescing": {
+            "default": true,
+            "title": "Coalescing",
+            "type": "boolean"
+          },
+          "discrepancy_explanation": {
+            "default": "",
+            "title": "Discrepancy Explanation",
+            "type": "string"
+          },
+          "eta_kr_m3_kg_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta Kr M3 Kg S"
+          },
+          "gas_flooding_checked": {
+            "default": false,
+            "title": "Gas Flooding Checked",
+            "type": "boolean"
+          },
+          "k2_L_mol_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "K2 L Mol S"
+          },
+          "lab_feed_pipe_id_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Feed Pipe Id Mm"
+          },
+          "lab_kla_1_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Kla 1 S"
+          },
+          "lab_vvm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lab Vvm"
+          },
+          "meso_A": {
+            "default": 1.2,
+            "exclusiveMinimum": 0.0,
+            "title": "Meso A",
+            "type": "number"
+          },
+          "njsg_slope": {
+            "default": 0.94,
+            "description": "Rise of N_js with gas rate (1/s per vvm)",
+            "minimum": 0.0,
+            "title": "Njsg Slope",
+            "type": "number"
+          },
+          "phi_d": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phi D"
+          },
+          "plant": {
+            "$ref": "#/components/schemas/MsaPlant"
+          },
+          "r_max_mol_L_s": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R Max Mol L S"
+          },
+          "rho_d_kg_m3": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rho D Kg M3"
+          },
+          "sigma_N_m": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma N M"
+          },
+          "solids": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SolidsSpec"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "support_evidence": {
+            "default": "",
+            "description": "CFD or additional experiment near a threshold",
+            "title": "Support Evidence",
+            "type": "string"
+          },
+          "u_ratio_bulk": {
+            "default": 0.15,
+            "exclusiveMinimum": 0.0,
+            "title": "U Ratio Bulk",
+            "type": "number"
+          },
+          "u_ratio_impeller": {
+            "default": 0.5,
+            "exclusiveMinimum": 0.0,
+            "title": "U Ratio Impeller",
+            "type": "number"
+          },
+          "u_ratio_surface": {
+            "default": 0.05,
+            "exclusiveMinimum": 0.0,
+            "title": "U Ratio Surface",
+            "type": "number"
+          }
+        },
+        "title": "MsaTimescales",
+        "type": "object"
+      },
+      "MsaTrend": {
+        "additionalProperties": false,
+        "properties": {
+          "check": {
+            "title": "Check",
+            "type": "string"
+          },
+          "interpretation": {
+            "title": "Interpretation",
+            "type": "string"
+          },
+          "observed": {
+            "title": "Observed",
+            "type": "string"
+          },
+          "pattern": {
+            "title": "Pattern",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "consistent",
+              "discrepancy",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pattern",
+          "observed",
+          "check",
+          "interpretation",
+          "status"
+        ],
+        "title": "MsaTrend",
+        "type": "object"
+      },
+      "MsaTriage": {
+        "additionalProperties": false,
+        "description": "Stage 0 answers (Table 5-1). ``answers`` is keyed by the question codes of the options.",
+        "properties": {
+          "addition_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "batch",
+                  "gradual",
+                  "dump",
+                  "in_situ",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Addition Mode"
+          },
+          "answers": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/MsaAnswer"
+            },
+            "title": "Answers",
+            "type": "object"
+          },
+          "approval_times": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "When each approval / sign-off was given (ISO timestamp)",
+            "title": "Approval Times",
+            "type": "object"
+          },
+          "chemist_approved": {
+            "default": false,
+            "title": "Chemist Approved",
+            "type": "boolean"
+          },
+          "dev_phase": {
+            "default": "",
+            "title": "Dev Phase",
+            "type": "string"
+          },
+          "feed_conc": {
+            "default": "",
+            "title": "Feed Conc",
+            "type": "string"
+          },
+          "feed_pipe_id_mm": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Pipe Id Mm"
+          },
+          "feed_point": {
+            "anyOf": [
+              {
+                "enum": [
+                  "surface",
+                  "bulk",
+                  "impeller",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Point"
+          },
+          "feed_time_min": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Time Min"
+          },
+          "fixed_feed_nozzle": {
+            "default": false,
+            "title": "Fixed Feed Nozzle",
+            "type": "boolean"
+          },
+          "gap_owners": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Gap code -> owner and due date",
+            "title": "Gap Owners",
+            "type": "object"
+          },
+          "gas_notes": {
+            "default": "",
+            "description": "Gas, role, pressure, flow",
+            "title": "Gas Notes",
+            "type": "string"
+          },
+          "ll_notes": {
+            "default": "",
+            "description": "Phase identities, volume ratio, continuous phase, PTC",
+            "title": "Ll Notes",
+            "type": "string"
+          },
+          "meaningful_change": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Meaningful Change"
+          },
+          "method": {
+            "default": "",
+            "title": "Method",
+            "type": "string"
+          },
+          "nonstandard_geometry": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Nonstandard Geometry",
+            "type": "array"
+          },
+          "operation_type": {
+            "default": "",
+            "title": "Operation Type",
+            "type": "string"
+          },
+          "phase_notes": {
+            "default": "",
+            "title": "Phase Notes",
+            "type": "string"
+          },
+          "phase_roles": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Phase Roles",
+            "type": "object"
+          },
+          "phases": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Phases",
+            "type": "array"
+          },
+          "primary_response": {
+            "default": "",
+            "title": "Primary Response",
+            "type": "string"
+          },
+          "rate_class": {
+            "anyOf": [
+              {
+                "enum": [
+                  "seconds",
+                  "minutes",
+                  "hours",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Class"
+          },
+          "rate_data": {
+            "default": "",
+            "title": "Rate Data",
+            "type": "string"
+          },
+          "response_name": {
+            "default": "",
+            "title": "Response Name",
+            "type": "string"
+          },
+          "response_rationale": {
+            "default": "",
+            "title": "Response Rationale",
+            "type": "string"
+          },
+          "reviewer_approved": {
+            "default": false,
+            "title": "Reviewer Approved",
+            "type": "boolean"
+          },
+          "safe_N_rpm": {
+            "$ref": "#/components/schemas/MsaRange"
+          },
+          "safe_P_bar": {
+            "$ref": "#/components/schemas/MsaRange"
+          },
+          "safe_T_C": {
+            "$ref": "#/components/schemas/MsaRange"
+          },
+          "safe_feed_time_min": {
+            "$ref": "#/components/schemas/MsaRange"
+          },
+          "safety_reviewer": {
+            "default": "",
+            "title": "Safety Reviewer",
+            "type": "string"
+          },
+          "safety_signed_off": {
+            "default": false,
+            "title": "Safety Signed Off",
+            "type": "boolean"
+          },
+          "scale_current_L": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Current L"
+          },
+          "scale_target_L": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Target L"
+          },
+          "secondary_response": {
+            "default": "",
+            "title": "Secondary Response",
+            "type": "string"
+          },
+          "solids_notes": {
+            "default": "",
+            "description": "Solid role, loading, density, particle-size range",
+            "title": "Solids Notes",
+            "type": "string"
+          },
+          "supply_mode": {
+            "anyOf": [
+              {
+                "enum": [
+                  "headspace",
+                  "sparger",
+                  "unknown"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supply Mode"
+          },
+          "unit": {
+            "default": "",
+            "title": "Unit",
+            "type": "string"
+          },
+          "vessel_changes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Vessel Changes",
+            "type": "array"
+          }
+        },
+        "title": "MsaTriage",
+        "type": "object"
+      },
+      "MsaVariable": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "critical",
+              "warning",
+              "caution",
+              "ok",
+              "unknown",
+              "info"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "response",
+              "no_response",
+              "inconclusive",
+              "pending"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "variable": {
+            "title": "Variable",
+            "type": "string"
+          }
+        },
+        "required": [
+          "variable",
+          "status",
+          "kind",
+          "detail"
+        ],
+        "title": "MsaVariable",
+        "type": "object"
+      },
+      "MsaVerdict": {
+        "additionalProperties": false,
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "headline": {
+            "title": "Headline",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "critical",
+              "warning",
+              "caution",
+              "ok",
+              "unknown",
+              "info"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "headline",
+          "detail"
+        ],
+        "title": "MsaVerdict",
+        "type": "object"
+      },
+      "MsaWorstCase": {
+        "additionalProperties": false,
+        "properties": {
+          "N_rpm": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Rpm"
+          },
+          "V_L": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "V L"
+          },
+          "feed_location": {
+            "anyOf": [
+              {
+                "enum": [
+                  "surface",
+                  "bulk",
+                  "impeller"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Location"
+          },
+          "feed_time_min": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feed Time Min"
+          },
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          }
+        },
+        "title": "MsaWorstCase",
+        "type": "object"
+      },
       "OptionItem": {
         "additionalProperties": false,
         "properties": {
@@ -11124,6 +14828,68 @@
         ]
       }
     },
+    "/api/v1/msa/assess": {
+      "post": {
+        "operationId": "msa_assess_api_v1_msa_assess_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MsaRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MsaResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Stage 0-5 results and gates of the Mixing Sensitivity Assessment",
+        "tags": [
+          "Mixing Sensitivity Assessment"
+        ]
+      }
+    },
+    "/api/v1/msa/options": {
+      "get": {
+        "operationId": "msa_options_api_v1_msa_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MsaOptions"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Question set, pick lists and reference tables of the protocol",
+        "tags": [
+          "Mixing Sensitivity Assessment"
+        ]
+      }
+    },
     "/api/v1/options": {
       "get": {
         "operationId": "option_lists_api_v1_options_get",
@@ -12003,7 +15769,7 @@
     },
     "/api/v1/reports/{kind}": {
       "post": {
-        "description": "kind: assessment, comparison, sensitivity, bourne, heat-cool, reaction-profile",
+        "description": "kind: assessment, comparison, sensitivity, msa, bourne, heat-cool, reaction-profile",
         "operationId": "report_api_v1_reports__kind__post",
         "parameters": [
           {

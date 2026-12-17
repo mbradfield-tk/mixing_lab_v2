@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, ApiError, unwrap, uploadFile } from "../api/client";
 import { tableUrl, useTable, type Row } from "../api/tables";
 import { AdminPanel, useIsAdmin } from "../components/Admin";
@@ -20,7 +20,6 @@ import { sliderStep } from "./assessment/model";
 
 type Run = ReturnType<typeof useNotice>["run"];
 
-const DEFAULT_VESSEL = "TMA EasyMax-102";
 // CSV columns (plus the derived D/T and H/T) shown by default; the spec sheet orders them by SPEC_GROUPS.
 const DEFAULT_COLUMNS = [
   "reactor_id", "owner", "location", "scale",
@@ -147,6 +146,8 @@ const text = (v: unknown) => (v === null || v === undefined ? "" : String(v).tri
 const fixed = (v: number, d: number) =>
   v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 
+const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+
 export const NO_GROUP = "Unspecified";
 
 /** A vessel's "Owner - Location" heading: whichever part exists when the other is blank. */
@@ -162,7 +163,6 @@ export function groupVessels(records: Row[]): { group: string; vessels: Row[] }[
     const group = groupLabel(row);
     groups.set(group, [...(groups.get(group) ?? []), row]);
   }
-  const byText = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
   return [...groups]
     .map(([group, vessels]) => ({
       group,
@@ -221,6 +221,46 @@ export function cardFacts(row: Row): { label: string; value: string }[] {
     { label: "Impellers", value: impellers > 0 ? String(Math.round(impellers)) : "–" },
     { label: "Scale", value: text(row.scale) || "–" },
   ];
+}
+
+const SCALE_ORDER = ["Lab", "Kilo", "Pilot", "Manufacturing"];
+
+/** Headline facts on an owner-location tile: span of the vessels' max volumes and their scales, smallest first. */
+export function groupFacts(vessels: Row[]): { label: string; value: string }[] {
+  const volumes = vessels.map(maxVolume).filter((v) => v > 0);
+  const litres = (v: number) => formatG(v, 6, true);
+  const lo = Math.min(...volumes);
+  const hi = Math.max(...volumes);
+  const rank = (s: string) => (SCALE_ORDER.indexOf(s) + 1 || SCALE_ORDER.length + 1);
+  const scales = [...new Set(vessels.map((r) => text(r.scale)).filter(Boolean))].sort(
+    (a, b) => rank(a) - rank(b) || byText(a, b),
+  );
+  return [
+    {
+      label: "Max volume",
+      value: volumes.length === 0 ? "–" : lo === hi ? `${litres(lo)} L` : `${litres(lo)} – ${litres(hi)} L`,
+    },
+    { label: "Scale", value: scales.join(", ") || "–" },
+  ];
+}
+
+// Columns the Database Explorer search looks in.
+const SEARCH_COLUMNS = ["reactor_name", "tag", "reactor_id", "owner", "location"];
+
+/**
+ * Named vessels whose name, tag, reactor ID, owner or location contain every word of the query
+ * (any order, case-insensitive), sorted by name. A blank query matches nothing.
+ */
+export function searchVessels(records: Row[], query: string): Row[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return records
+    .filter((row) => {
+      if (!text(row.reactor_name)) return false;
+      const hay = SEARCH_COLUMNS.map((c) => text(row[c]).toLowerCase()).join("\n");
+      return words.every((w) => hay.includes(w));
+    })
+    .sort((a, b) => byText(text(a.reactor_name), text(b.reactor_name)));
 }
 
 /** Mid working volume, else 70 % of brim-full (pages/vessel_database._default_fill_L). */
@@ -317,12 +357,14 @@ function VesselCard({
   media,
   mediaKnown,
   selected,
+  showGroup = false,
   onSelect,
 }: {
   row: Row;
   media?: VesselMedia;
   mediaKnown: boolean;
   selected: boolean;
+  showGroup?: boolean;
   onSelect: (name: string) => void;
 }) {
   const name = text(row.reactor_name);
@@ -355,6 +397,7 @@ function VesselCard({
           {name}
         </button>
       </h3>
+      {showGroup && <p className="vessel-card-group">{groupLabel(row)}</p>}
       <dl>
         {cardFacts(row).map((f) => (
           <div key={f.label}>
@@ -367,6 +410,19 @@ function VesselCard({
   );
 }
 
+/** The Database Explorer's place in the URL: ``?group=`` is the open owner-location, ``?vessel=`` the explored vessel. */
+function groupSearch(params: URLSearchParams, group: string): string {
+  const next = new URLSearchParams(params);
+  if (group) next.set("group", group);
+  else next.delete("group");
+  const query = next.toString();
+  return query ? `?${query}` : "";
+}
+
+/**
+ * Tiles in two levels: one per owner-location, each opening that group's vessels. A search replaces
+ * either level with the matching vessels from the whole database.
+ */
 function DatabaseExplorer({
   records,
   vessel,
@@ -376,42 +432,105 @@ function DatabaseExplorer({
   vessel: string;
   onSelect: (name: string) => void;
 }) {
+  const [params] = useSearchParams();
+  const [query, setQuery] = useState("");
   const groups = useMemo(() => groupVessels(records), [records]);
+  const open = groups.find((g) => g.group === params.get("group"));
+  const searching = query.trim() !== "";
+  const results = useMemo(() => searchVessels(records, query), [records, query]);
   // Under the vessels table key, so edits and imports refresh it with the records.
   const media = useQuery({
     queryKey: ["table", "vessels", "media"],
     queryFn: async () => unwrap(await api.GET("/api/v1/media/vessels")) as unknown as Record<string, VesselMedia>,
   });
 
+  // Opening or leaving a group replaces the tiles: put keyboard focus on the new level's heading.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shownGroup = useRef(open?.group);
+  useEffect(() => {
+    if (shownGroup.current === open?.group) return;
+    shownGroup.current = open?.group;
+    heading.current?.focus({ preventScroll: true });
+  }, [open?.group]);
+
+  const cards = (vessels: Row[], showGroup: boolean) => (
+    <div className="vessel-cards">
+      {vessels.map((row) => {
+        const name = text(row.reactor_name);
+        return (
+          <VesselCard
+            key={name}
+            row={row}
+            media={media.data?.[name]}
+            mediaKnown={!media.isPending}
+            selected={name === vessel}
+            showGroup={showGroup}
+            onSelect={onSelect}
+          />
+        );
+      })}
+    </div>
+  );
+  const count = (n: number) => `${n} vessel${n === 1 ? "" : "s"}`;
+
   return (
     <Card title="Database Explorer">
-      <p>
-        Every vessel in the database, grouped by owner and location. Expand a group to see its vessels. Click a card
-        to open the vessel in the Vessel Explorer below; drag a 3D model to rotate it.
-      </p>
+      <label className="explorer-search">
+        Search all vessels
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Owner, location, vessel name, tag or ID"
+        />
+      </label>
       {media.isError && <ErrorNote error={media.error} />}
-      {groups.map((g) => (
-        <details key={g.group} className="vessel-group">
-          <summary>
-            {g.group} <span className="group-count">({g.vessels.length})</span>
-          </summary>
-          <div className="vessel-cards">
-            {g.vessels.map((row) => {
-              const name = text(row.reactor_name);
-              return (
-                <VesselCard
-                  key={name}
-                  row={row}
-                  media={media.data?.[name]}
-                  mediaKnown={!media.isPending}
-                  selected={name === vessel}
-                  onSelect={onSelect}
-                />
-              );
-            })}
+      {searching ? (
+        <>
+          <h3 className="explorer-level" aria-live="polite">
+            {results.length === 0 ? "No vessel matches" : `${count(results.length)} match`} “{query.trim()}”
+          </h3>
+          {results.length === 0 ? (
+            <p className="muted">The search covers owner, location, vessel name, tag and reactor ID.</p>
+          ) : (
+            cards(results, true)
+          )}
+        </>
+      ) : open ? (
+        <>
+          <nav className="explorer-crumbs" aria-label="Breadcrumb">
+            <Link to={{ search: groupSearch(params, "") }}>← All owners and locations</Link>
+          </nav>
+          <h3 className="explorer-level" ref={heading} tabIndex={-1}>
+            {open.group} <span className="group-count">({count(open.vessels.length)})</span>
+          </h3>
+          <p className="muted">Click a vessel to open it in the Vessel Explorer; drag a 3D model to rotate it.</p>
+          {cards(open.vessels, false)}
+        </>
+      ) : (
+        <>
+          <h3 className="explorer-level" ref={heading} tabIndex={-1}>
+            Owners and locations
+          </h3>
+          <p className="muted">Pick an owner and location to see its vessels.</p>
+          <div className="site-tiles">
+            {groups.map((g) => (
+              <Link key={g.group} className="site-tile" to={{ search: groupSearch(params, g.group) }}>
+                <h4>{g.group}</h4>
+                <p className="site-tile-count">{count(g.vessels.length)}</p>
+                <dl>
+                  {groupFacts(g.vessels).map((f) => (
+                    <div key={f.label}>
+                      <dt>{f.label}</dt>
+                      <dd>{f.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Link>
+            ))}
           </div>
-        </details>
-      ))}
+        </>
+      )}
     </Card>
   );
 }
@@ -421,11 +540,13 @@ function VesselExplorer({
   labels,
   vessel,
   onSelect,
+  onClose,
 }: {
   names: string[];
   labels: Map<string, string>;
   vessel: string;
   onSelect: (name: string) => void;
+  onClose: () => void;
 }) {
   const [picked, setProps] = useState<string[] | null>(null);
   const defaults = useMemo(() => defaultProps(labels), [labels]);
@@ -523,6 +644,9 @@ function VesselExplorer({
           </select>
         </label>
         <MultiSelect label="Properties to show" options={allProps} value={props} onChange={setProps} />
+        <button type="button" className="explore-close" onClick={onClose}>
+          Close
+        </button>
       </div>
       {row.isError && <ErrorNote error={row.error} />}
       <div className="explore-top">
@@ -658,7 +782,7 @@ interface ImportResult {
   count: number;
 }
 
-/** Merge an uploaded CSV, reviewing each change (approve / skip / accept all / cancel). */
+/** Admin tool: merge an uploaded CSV, reviewing each change (approve / skip / accept all / cancel). */
 function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }) {
   const isAdmin = useIsAdmin();
   const qc = useQueryClient();
@@ -735,7 +859,8 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
   }, [review, busy]);
 
   return (
-    <Card title="Import / Export">
+    <>
+      <h3>Import vessels (CSV)</h3>
       <p>
         Importing <strong>merges</strong> an uploaded CSV into the current database: matching vessels
         (by ID, then name) are updated and new vessels are added. Review each change individually, or
@@ -743,11 +868,6 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
         search names are filled in automatically.
       </p>
       <div className="form-row">
-        <div>
-          <a className="button" href={`${tableUrl("vessels")}/export`} download>
-            Download vessel database (CSV)
-          </a>
-        </div>
         <label>
           Import CSV (merge &amp; review changes)
           <input
@@ -785,7 +905,7 @@ function VesselImport({ run, notify }: { run: Run; notify: (n: Notice) => void }
           </div>
         </Modal>
       )}
-    </Card>
+    </>
   );
 }
 
@@ -798,20 +918,46 @@ export function VesselDatabase() {
     [records],
   );
   const labels = useMemo(() => new Map((columns.data ?? []).map((c) => [c.column, c.label])), [columns.data]);
-  // The explored vessel lives in the URL (?vessel=), shared by the cards and the Vessel Explorer.
+  // The explored vessel lives in the URL (?vessel=): none until a vessel is picked, so the Vessel Explorer stays hidden.
   const [params, setParams] = useSearchParams();
-  const fallback = names.includes(DEFAULT_VESSEL) ? DEFAULT_VESSEL : (names[0] ?? "");
-  const vessel = names.includes(params.get("vessel") ?? "") ? (params.get("vessel") as string) : fallback;
-  const select = (name: string) => setParams({ vessel: name }, { replace: true });
-  const openInExplorer = (name: string) => {
-    select(name);
+  const vessel = names.includes(params.get("vessel") ?? "") ? (params.get("vessel") as string) : "";
+  const select = (name: string) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (name) next.set("vessel", name);
+        else next.delete("vessel");
+        return next;
+      },
+      { replace: true },
+    );
+  // A click on a card may be what mounts the Vessel Explorer (the URL updates in a later render): scroll
+  // to it once that vessel is on the page.
+  const scrollPending = useRef(false);
+  const scrollToExplorer = () =>
     document.getElementById(EXPLORER_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  const openInExplorer = (name: string) => {
+    if (name === vessel) return scrollToExplorer();
+    scrollPending.current = true;
+    select(name);
   };
+  useEffect(() => {
+    if (!vessel || !scrollPending.current) return;
+    scrollPending.current = false;
+    scrollToExplorer();
+  }, [vessel]);
 
   return (
     <>
       <PageTitle pageKey="Vessel_Database">Vessel Database</PageTitle>
       <p>{list.data ? `${list.data.count} vessels in database.` : "…"}</p>
+      {list.isError && <ErrorNote error={list.error} />}
+
+      <DatabaseExplorer records={records} vessel={vessel} onSelect={openInExplorer} />
+
+      {vessel && (
+        <VesselExplorer names={names} labels={labels} vessel={vessel} onSelect={select} onClose={() => select("")} />
+      )}
 
       <Card title="Database">
         <p>
@@ -823,22 +969,22 @@ export function VesselDatabase() {
           <summary>Vessel database</summary>
           <DatabaseTable table="vessels" nameKey="reactor_name" run={run} searchLabel="Search vessels" />
         </details>
+        <p>
+          <a className="button" href={`${tableUrl("vessels")}/export`} download>
+            Download vessel database (CSV)
+          </a>
+        </p>
       </Card>
 
-      <DatabaseExplorer records={records} vessel={vessel} onSelect={openInExplorer} />
-
-      <VesselExplorer names={names} labels={labels} vessel={vessel} onSelect={select} />
-
-      <Card title="Add Vessel">
+      <AdminPanel locked="🔒 Locked. Unlock with admin credentials to edit the table, add vessels or import a CSV.">
+        <h3>Add vessel</h3>
         <p className="muted">
           Enter the core geometry here; every other column can then be filled in by editing the table.
           A reactor ID and search name are assigned automatically.
         </p>
         <AddForm table="vessels" fields={ADD_FIELDS} nameKey="reactor_name" noun="vessel" run={run} submitLabel="Add vessel" />
-      </Card>
-
-      <VesselImport run={run} notify={setNotice} />
-      <AdminPanel />
+        <VesselImport run={run} notify={setNotice} />
+      </AdminPanel>
       <NoticeBar notice={notice} onClose={() => setNotice(null)} />
     </>
   );

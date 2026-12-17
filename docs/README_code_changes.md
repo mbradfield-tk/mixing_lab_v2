@@ -733,3 +733,53 @@ Code docstrings were corrected: the blend-time form, the ε_max / mesomixing / E
 - **Layout:** the viewer / spec sheet split is now 2 : 3 (was 5 : 6).
 - **Label change:** `N_rpm_max` is labelled "Max Stir Speed [rpm]" (was "Max Speed"). Labels are shared, so the Database table header and the property picker change too; the CSV is unchanged.
 - **Tests:** `specGroups` in `VesselDatabase.test.ts`.
+
+**16w. Mixing Sensitivity Analysis: second reaction-sensitivity workflow (protocol v0.16).**
+
+- **New page:** `/app/mixing-sensitivity-analysis` ("Sensitivity Analysis" in the menu) implements the staged workflow of `docs/Mixing_Sensitivity_Protocol_v0.16.docx`: Stage 0 triage (blocks A–M, mechanism tags, Gate 0 rules 1–4), Stage 1 chemistry and kinetics, Stage 2 screening experiments, Stage 3 time scales and Damköhler numbers (single-phase and multiphase, correlation-versus-CFD decision), Stage 4 scale-up criterion and Stage 5 confirmation, each with its gate checklist. The existing Reaction Sensitivity Protocol page is unchanged.
+- **Reuse:** vessels through `services.bourne_system`, run settings through `core.bourne_plan`, N_js / k_SL through `operating_point.solids_static`, k_La, d32 and N_jd through the existing correlations; project record, case files, property tables and insight components as on the other pages.
+- **New code:** `core/msa_catalog.py`, `core/msa_rules.py`, `core/msa_services.py`, `reports/msa_pdf.py`; contracts `Msa*` in `core/schemas.py`; `web/src/pages/MixingSensitivityAnalysis.tsx` and `web/src/pages/msa/`.
+- **API (additive):** `GET /api/v1/msa/options`, `POST /api/v1/msa/assess`, `POST /api/v1/reports/msa`.
+- **Correlations (additive):** `feed_plume_scale`, `mesomixing_time_disintegration`, `mesomixing_time_dispersion` and `turbulent_diffusivity` in `utils/calculations/mixing_times.py`; see the Equations Reference section "Mixing Sensitivity Analysis" and registry rows S1–S14.
+- **Shared component:** `LogScale` now puts a marker on the other row from a close left neighbour (three or more close markers used to overlap); two-marker scales are unchanged.
+- **Media:** `images/menu/mixing_sensitivity_analysis.png` and the protocol figures `images/general/msa_*.png`.
+- **Tests:** `tests/test_msa.py` (gate rules, the worked example of protocol Table 4-2 through all six stages, API and report), `web/src/pages/msa/model.test.ts`.
+
+**16x. Home page: one clickable tile per page.**
+
+- **Layout:** the bulleted page lists are replaced by tiles (icon, page name, short description) in an auto-fill grid, grouped in the same three cards as before (*Databases*, *Assessment tools*, *Utilities*) and styled like the Database Explorer cards. The whole tile is a link to its page. *About this app* and *Version* are unchanged, apart from the About hint now pointing to the tiles.
+- **Model:** `HOME_SECTIONS` in `Home.tsx` lists the pages of each group with their descriptions; `PageTile` renders one (label and path from `nav.ts`).
+- **Tests:** `Home.test.tsx` checks that every menu page has exactly one tile, so a page added to `nav.ts` cannot be left off the Home page.
+
+**16y. Mixing Sensitivity Analysis: simpler page.**
+
+- **Assessment record:** the *Roles* table is removed. The record now holds project name, process version, assessor, record version, previous version and date. `process_chemist`, `mixing_sme` and `analytical_lead` are removed from `MsaRecord` and the PDF; the technical reviewer is still named in Stage 5 and must differ from the assessor (Gate 5). Case files saved earlier still import (the unused keys are dropped).
+- **No protocol references:** section, table, figure and rule numbers are removed from everything the page and the PDF show (reference titles, "At a glance", gate text, actions, notes). `MsaStageInfo.section`, `lists.roles` and `tables.roles` are removed from `GET /msa/options`; the *Roles and responsibilities* reference in Stage 5 is removed.
+- **Shorter wording:** page intro, stage leads, labels, hints and reference titles (frontend); triage prompts and questions, "At a glance" text, tag descriptions, gate headlines / details / checklists / actions, notes, trend, CFD and criterion text (`core/msa_catalog.py`, `core/msa_rules.py`, `core/msa_services.py`). Triage blocks whose questions are listed in the table below them no longer repeat those questions as a paragraph.
+- **Unchanged:** calculations, gate logic and thresholds; only the reviewer-independence check is narrower (assessor only).
+
+**16z. Vessel Database: tile explorer, search, Vessel Explorer on demand, admin tools.**
+
+- **Order:** *Database Explorer* is now first, then the *Vessel Explorer* (only when a vessel is picked), *Database* (table and CSV download) and *Admin*.
+- **Database Explorer:** two levels of tiles. The top level has one tile per "Owner - Location" (number of vessels, span of max volumes, scales); a tile opens that group's vessel cards, with a link back to all owners and locations. The open group is kept in the URL (`?group=`), so the browser Back button returns to the tiles and a group can be linked to.
+- **Search:** a search box over the whole database (vessel name, tag, reactor ID, owner, location; every word must match, any order). While it has text the matching vessels are shown as cards with their owner-location, in place of either tile level.
+- **Vessel Explorer:** no vessel is pre-selected any more. The block appears when a card is clicked (or the page is opened with `?vessel=`) and has a **Close** button.
+- **Admin:** the *Add vessel* form and the CSV import are inside the Admin panel and are rendered only while it is unlocked. `AdminPanel` takes optional `children` (admin-only tools) and a `locked` hint; the other database pages are unchanged. The CSV download stays public, under the table.
+- **Tests:** `VesselDatabase.test.ts` (`groupFacts`, `searchVessels`) and `VesselDatabase.page.test.tsx` (tile levels, search, Vessel Explorer on demand, admin tools).
+
+**16aa. Mixing Sensitivity Analysis: road map side panel and collapsible sections.**
+
+- **Road map:** a panel beside the workflow lists the Assessment record, Stages 0–5 (number, gate status and its colour) and the Summary, joined as a road. The panel being read is highlighted and shows its sub-sections, with the one being read marked; any other stage's sub-sections open from its arrow. Clicking an entry scrolls to it and opens it if it is collapsed. *Expand all* / *Collapse all* act on every panel and sub-section.
+- **Layout:** the panel is sticky on the right from 1300 px window width; below that it is a bar that stays at the top of the window, shows the current section and drops the list down over the page (Escape closes it).
+- **Collapsible sections:** the record, each stage and the summary are collapsible cards (`Panel`), and each stage is grouped into collapsible sub-sections (`Section`), e.g. Stage 2: *Reactor and centre point*, *Run table*, *Phase-specific runs*, *Results*, *Gate 2*. All start open. Sub-sections that depend on the answers (phase-specific runs, multiphase data, gate results) appear in the road map only when they are on the page.
+- **How it works:** `Roadmap` (`web/src/pages/msa/Roadmap.tsx`) reads the panels and sub-sections from the page (`data-road-top` / `data-road-sub`), so a new `Section` is listed without further wiring; the current section is the last one at or above a reading line that slides to the bottom of the window at the end of the page (`currentSection`, `readingLine`).
+- **Unchanged:** inputs, calculations and gate logic. The stage tiles under the status banner stay, and now open a collapsed stage when clicked.
+- **Tests:** `web/src/pages/msa/Roadmap.test.tsx`.
+
+**16ab. Materials page: Fluids and Particles behind one tile page.**
+
+- **New page:** *Materials* (`/materials`, `web/src/pages/Materials.tsx`) replaces the separate Fluids and Particles entries in the sidebar and on Home (Databases group). It shows one tile per database (the Home `PageTile`), linking to `/materials/fluids` and `/materials/particles`. The database pages themselves are unchanged.
+- **Navigation:** `NavItem.parent` marks a page that is reached from a hub page; such pages are left out of the sidebar and the Home tiles (`MENU`) and listed by `childPages(parent)`. The hub's sidebar entry stays highlighted on its sub-pages.
+- **Old links:** `/fluids` and `/particles` redirect to the new paths.
+- **Icon:** `images/menu/materials.png` (database icon with an "M" badge, matching the F and P icons).
+- **Tests:** `Home.test.tsx` (Home tiles match the sidebar; the Materials tiles match its sub-pages).

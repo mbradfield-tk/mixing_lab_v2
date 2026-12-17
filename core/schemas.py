@@ -1381,3 +1381,559 @@ def validation_message(exc: ValidationError) -> str:
     msg = str(err.get("msg", "invalid value")).removeprefix("Value error, ")
     loc = [str(p) for p in err.get("loc", ())]
     return f"{friendly(loc[0])}: {msg}" if loc else msg
+
+
+# ---------------------------------------------------------------------------
+# Reaction Mixing Sensitivity Assessment (protocol v0.16)
+# ---------------------------------------------------------------------------
+MsaAnswerCode = Literal["yes", "no", "unknown", "na"]
+MsaFeedLocation = Literal["surface", "bulk", "impeller"]
+MsaSource = Literal["correlation", "cfd", "measurement"]
+MsaGateStatus = Literal["incomplete", "review", "pending", "fail", "proceed", "exit", "na"]
+MsaTone = Literal["critical", "warning", "caution", "ok", "unknown", "info"]
+
+
+class MsaAnswer(Contract):
+    answer: MsaAnswerCode | None = Field(None, description="None = not yet answered")
+    confidence: Literal["high", "medium", "low"] | None = None
+    rationale: str = ""
+    evidence: str = Field("", description="Experiment ID, batch record or report")
+    detail: str = Field("", description="e.g. the impurity formed or the attribute affected")
+
+
+class MsaRange(Contract):
+    min: float | None = None
+    max: float | None = None
+
+
+class MsaRecord(Contract):
+    project_name: str = ""
+    step_id: str = ""
+    process_version: str = ""
+    record_version: str = "1"
+    previous_version: str = ""
+    date: str = ""
+    assessor: str = ""
+    technical_reviewer: str = ""
+
+
+class MsaTriage(Contract):
+    """Stage 0 answers (Table 5-1). ``answers`` is keyed by the question codes of the options."""
+    operation_type: str = ""
+    dev_phase: str = ""
+    scale_current_L: float | None = Field(None, ge=0)
+    scale_target_L: float | None = Field(None, ge=0)
+    primary_response: str = ""
+    response_name: str = ""
+    secondary_response: str = ""
+    method: str = ""
+    unit: str = ""
+    meaningful_change: float | None = Field(None, ge=0)
+    response_rationale: str = ""
+    phases: list[str] = Field(default_factory=list)
+    phase_roles: dict[str, str] = Field(default_factory=dict)
+    phase_notes: str = ""
+    addition_mode: Literal["batch", "gradual", "dump", "in_situ", "unknown"] | None = None
+    feed_time_min: float | None = Field(None, ge=0)
+    feed_point: Literal["surface", "bulk", "impeller", "unknown"] | None = None
+    feed_pipe_id_mm: float | None = Field(None, ge=0)
+    feed_conc: str = ""
+    rate_class: Literal["seconds", "minutes", "hours", "unknown"] | None = None
+    rate_data: str = ""
+    answers: dict[str, MsaAnswer] = Field(default_factory=dict)
+    solids_notes: str = Field("", description="Solid role, loading, density, particle-size range")
+    ll_notes: str = Field("", description="Phase identities, volume ratio, continuous phase, PTC")
+    gas_notes: str = Field("", description="Gas, role, pressure, flow")
+    supply_mode: Literal["headspace", "sparger", "unknown"] | None = None
+    vessel_changes: list[str] = Field(default_factory=list)
+    nonstandard_geometry: list[str] = Field(default_factory=list)
+    fixed_feed_nozzle: bool = False
+    safe_N_rpm: MsaRange = Field(default_factory=MsaRange)
+    safe_feed_time_min: MsaRange = Field(default_factory=MsaRange)
+    safe_T_C: MsaRange = Field(default_factory=MsaRange)
+    safe_P_bar: MsaRange = Field(default_factory=MsaRange)
+    safety_reviewer: str = ""
+    safety_signed_off: bool = False
+    chemist_approved: bool = False
+    reviewer_approved: bool = False
+    approval_times: dict[str, str] = Field(
+        default_factory=dict, description="When each approval / sign-off was given (ISO timestamp)")
+    gap_owners: dict[str, str] = Field(default_factory=dict, description="Gap code -> owner and due date")
+
+
+class MsaChemistry(Contract):
+    """Stage 1: reaction network, response definition and reaction time."""
+    reaction_scheme: str = ""
+    side_reactions: str = ""
+    pathway: str = Field("", description="What forms where the added reagent is in local excess")
+    step_type: str = ""
+    sampling_point: str = ""
+    quench: str = ""
+    loq: float | None = Field(None, ge=0)
+    direction: Literal["increase", "decrease", "either"] | None = Field(
+        None, description="How poor mixing moves the response; None = from the response type")
+    baseline_runs: list[float] = Field(default_factory=list)
+    spec_limit: float | None = Field(None, ge=0)
+    spec_fraction_pct: float | None = Field(20.0, ge=0)
+    secondary_responses: str = ""
+    tr_source: Literal["rate_constant", "half_life", "direct", "calorimetry", "qualitative", "none"] = "none"
+    order: ReactionOrder = "2"
+    k: float = Field(0.0, ge=0)
+    c_a0_mol_L: float = Field(0.0, ge=0)
+    half_life_s: float | None = Field(None, ge=0)
+    t_r_s: float | None = Field(None, ge=0, description="Reaction time, or its upper bound")
+    t_r_low_s: float | None = Field(None, ge=0, description="Lower bound of the reaction time")
+    held_constant: list[str] = Field(default_factory=list)
+    held_constant_other: str = ""
+    safe_ranges_agreed: bool = False
+    scouting_screen: bool = False
+
+
+class MsaExtraRun(Contract):
+    system: str = Field("", description="Mechanism tag of the phase-specific variable")
+    variable: str = ""
+    level: str = ""
+    response: float | None = None
+
+
+class MsaScreen(Contract):
+    """Stage 2: laboratory reactor, centre point, limits and the responses of each run."""
+    reactor: str = ""
+    V_L: float | None = Field(None, gt=0)
+    D_imp_m: float | None = Field(None, gt=0)
+    Np: float | None = Field(None, gt=0)
+    centre: Literal["plant", "default", "custom_pm", "custom_rpm"] = "default"
+    centre_pm_W_kg: float | None = Field(0.2, gt=0)
+    centre_rpm: float | None = Field(None, gt=0)
+    n_low_limit_rpm: float | None = Field(None, ge=0, description="N_js, N_jd or flooding speed")
+    low_limit_reason: str = ""
+    n_high_limit_rpm: float | None = Field(None, ge=0, description="Onset of surface aeration / vortexing")
+    high_limit_reason: str = ""
+    feed_volume_mL: float | None = Field(None, ge=0)
+    feed_time_min: float | None = Field(None, ge=0, description="Centre point t_f0")
+    baseline_location: MsaFeedLocation = "impeller"
+    other_location: MsaFeedLocation | None = None
+    phi_surface: float = Field(0.1, gt=0)
+    phi_bulk: float = Field(1.0, gt=0)
+    phi_impeller: float = Field(2.0, gt=0)
+    phi_source: MsaSource = "correlation"
+    extension_feed_time_min: float | None = Field(None, ge=0)
+    responses: dict[str, float | None] = Field(default_factory=dict)
+    extra_runs: list[MsaExtraRun] = Field(default_factory=list)
+    test_reaction: str = ""
+
+
+class MsaPlant(Contract):
+    mode: Literal["vessel", "provisional"] = "provisional"
+    reactor: str = ""
+    N_rpm: float | None = Field(None, gt=0)
+    V_L: float | None = Field(None, gt=0)
+    pm_W_kg: float | None = Field(0.2, gt=0, description="Provisional: mean ε̄")
+    d_over_t: float | None = Field(0.33, gt=0, lt=1)
+    Po: float | None = Field(1.3, gt=0)
+    feed_location: MsaFeedLocation = "surface"
+    feed_time_min: float | None = Field(None, ge=0)
+    feed_volume_L: float | None = Field(None, ge=0)
+    feed_pipe_id_mm: float | None = Field(None, ge=0)
+    phi: float | None = Field(None, gt=0, description="ε_loc/ε̄ at the feed point; None = rule of thumb")
+    phi_source: MsaSource = "correlation"
+    u_m_s: float | None = Field(None, gt=0, description="Local velocity at the feed point")
+    u_source: MsaSource = "correlation"
+    theta95_s: float | None = Field(None, gt=0)
+    theta95_source: MsaSource = "correlation"
+    vvm: float | None = Field(None, ge=0, description="Sparged gas rate; blank / 0 = headspace")
+    kla_1_s: float | None = Field(None, gt=0)
+    kla_source: MsaSource = "measurement"
+
+
+class MsaCatalystRun(Contract):
+    w_kg_m3: float | None = None
+    R_obs_mol_L_s: float | None = None
+
+
+class MsaTimescales(Contract):
+    """Stage 3: plant condition, local estimates and the multiphase data."""
+    plant: MsaPlant = Field(default_factory=MsaPlant)
+    lab_feed_pipe_id_mm: float | None = Field(None, ge=0)
+    meso_A: float = Field(1.2, gt=0)
+    u_ratio_surface: float = Field(0.05, gt=0)
+    u_ratio_bulk: float = Field(0.15, gt=0)
+    u_ratio_impeller: float = Field(0.5, gt=0)
+    L_ratio: float = Field(0.1, gt=0, description="Turbulence integral scale / impeller diameter")
+    solids: SolidsSpec | None = None
+    lab_vvm: float | None = Field(None, ge=0)
+    lab_kla_1_s: float | None = Field(None, gt=0)
+    coalescing: bool = True
+    gas_flooding_checked: bool = False
+    njsg_slope: float = Field(0.94, ge=0, description="Rise of N_js with gas rate (1/s per vvm)")
+    c_star_mol_L: float | None = Field(None, ge=0)
+    r_max_mol_L_s: float | None = Field(None, ge=0)
+    catalyst_w_kg_m3: float | None = Field(None, ge=0)
+    eta_kr_m3_kg_s: float | None = Field(None, ge=0)
+    phi_d: float | None = Field(None, ge=0, lt=1)
+    rho_d_kg_m3: float | None = Field(None, ge=0)
+    sigma_N_m: float | None = Field(None, ge=0)
+    k2_L_mol_s: float | None = Field(None, ge=0)
+    c_B_mol_L: float | None = Field(None, ge=0)
+    D_A_m2_s: float | None = Field(None, ge=0)
+    catalyst_test: list[MsaCatalystRun] = Field(default_factory=list)
+    discrepancy_explanation: str = ""
+    support_evidence: str = Field("", description="CFD or additional experiment near a threshold")
+
+
+class MsaWorstCase(Contract):
+    N_rpm: float | None = Field(None, gt=0)
+    V_L: float | None = Field(None, gt=0)
+    feed_time_min: float | None = Field(None, gt=0)
+    feed_location: MsaFeedLocation | None = None
+    notes: str = ""
+
+
+class MsaScaleUp(Contract):
+    """Stage 4: worst-case plant condition, secondary checks and the fit-gap option."""
+    worst: MsaWorstCase = Field(default_factory=MsaWorstCase)
+    justification: str = ""
+    checks: dict[str, bool] = Field(default_factory=dict)
+    shear_measure: str = ""
+    check_notes: str = ""
+    fit_gap_option: Literal["A", "B", "C"] | None = None
+    fit_gap_notes: str = ""
+    change_control_ref: str = ""
+    rescreened: bool = False
+
+
+class MsaConfirmation(Contract):
+    """Stage 5: confirmation run, report content and review."""
+    criteria_agreed: bool = False
+    acceptance_limit: float | None = None
+    limiting_mechanism: str = Field("", description="Controlling mechanism whose plant ratio the run "
+                                    "reproduces; '' = the first controlling mechanism")
+    N_rpm: float | None = Field(None, gt=0)
+    feed_time_min: float | None = Field(None, gt=0)
+    feed_location: MsaFeedLocation | None = None
+    response: float | None = None
+    deviation_notes: str = ""
+    cpps: list[str] = Field(default_factory=list)
+    cpp_notes: str = ""
+    nor_par: str = ""
+    monitoring: str = ""
+    open_risks: str = ""
+    review_accepted: bool = False
+    review_date: str = ""
+
+
+class MsaRequest(Contract):
+    record: MsaRecord = Field(default_factory=MsaRecord)
+    fluid: FluidSpec = Field(default_factory=FluidSpec)
+    reaction_name: str = ""
+    triage: MsaTriage = Field(default_factory=MsaTriage)
+    chemistry: MsaChemistry = Field(default_factory=MsaChemistry)
+    screen: MsaScreen = Field(default_factory=MsaScreen)
+    timescales: MsaTimescales = Field(default_factory=MsaTimescales)
+    scale_up: MsaScaleUp = Field(default_factory=MsaScaleUp)
+    confirmation: MsaConfirmation = Field(default_factory=MsaConfirmation)
+
+
+class MsaCheck(Contract):
+    text: str
+    status: Literal["pass", "fail", "pending", "na"]
+    note: str = ""
+
+
+class MsaGate(Contract):
+    gate: int
+    status: MsaGateStatus
+    kind: MsaTone
+    headline: str
+    detail: str = ""
+    checklist: list[MsaCheck] = Field(default_factory=list)
+    actions: list[str] = Field(default_factory=list)
+
+
+class MsaTag(Contract):
+    tag: str
+    label: str
+    triggers: list[str]
+    used_for: str
+
+
+class MsaGap(Contract):
+    code: str
+    block: str
+    kind: Literal["unknown", "evidence", "safety"]
+    text: str
+
+
+class MsaStage0(Contract):
+    outcome: Literal["incomplete", "potentially_sensitive", "low_risk"]
+    rule: int = Field(description="Rule of Table 5-3 that set the result (0 = no low-risk exit)")
+    gate: MsaGate
+    underlying: MsaGate | None = Field(None, description="Rules 3-4 result while a safety review is open")
+    missing: list[str]
+    shown_blocks: list[str]
+    hidden_blocks: list[str]
+    tags: list[MsaTag]
+    notes: list[str]
+    gaps: list[MsaGap]
+    stage1_requests: list[str]
+    stage2_suggestions: list[str]
+    fed: bool
+    low_risk: bool
+
+
+class MsaReactionTime(Contract):
+    source: str
+    source_label: str
+    t_R_s: Num
+    t_low_s: Num
+    bound: Literal["exact", "upper"] | None
+    confidence: str
+    basis: str
+    text: str
+
+
+class MsaStage1(Contract):
+    n: int
+    mean: Num
+    s: Num
+    three_s: Num
+    spec_part: Num = Field(description="Agreed fraction of the specification limit")
+    recommended_change: Num = Field(description="Larger of 3s and the fraction of the limit")
+    meaningful_change: Num
+    detectable: bool | None
+    direction: Literal["increase", "decrease", "either"]
+    t_R: MsaReactionTime
+    hypothesis: str
+    definition: str
+    dosing_note: str = Field(description="Whether the reaction is dosing-controlled")
+    typical_response: str
+    typical_measurement: str
+    scouting: bool
+    gate: MsaGate
+
+
+class MsaRun(Contract):
+    id: str
+    label: str
+    purpose: str
+    N_rpm: Num
+    pm_target_W_kg: Num
+    pm_W_kg: Num
+    Re: Num
+    feed_time_min: Num
+    feed_rate_mL_min: Num
+    location: str
+    phi: Num
+    eps_loc_W_kg: Num
+    t_E_s: Num
+    notes: list[str]
+    response: Num
+    delta: Num
+    significant: bool | None
+
+
+class MsaVariable(Contract):
+    variable: str
+    status: Literal["response", "no_response", "inconclusive", "pending"]
+    kind: MsaTone
+    detail: str
+
+
+class MsaPhaseScreen(Contract):
+    tag: str
+    system: str
+    variables: list[str]
+    indicates: str
+
+
+class MsaStage2(Contract):
+    blocked: str
+    centre_pm_W_kg: Num
+    centre_note: str
+    window: str = Field(description="Allowed speed window and what sets it")
+    runs: list[MsaRun]
+    run_table: list[Row]
+    variables: list[MsaVariable]
+    candidates: list[str]
+    interpretation: str
+    tf_crit: str
+    pm_span: Num
+    warnings: list[str]
+    phase_suggestions: list[MsaPhaseScreen]
+    response_observed: bool | None
+    gate: MsaGate
+
+
+class MsaPlantDa(Contract):
+    key: str
+    mechanism: str
+    symbol: str
+    da: Num
+    hi: Num = Field(description="Upper value with the t_R uncertainty; None when open-ended")
+    open: bool
+    kind: MsaTone
+    classification: str
+    source: str
+    near_threshold: bool
+    text: str
+
+
+class MsaTrend(Contract):
+    pattern: str
+    observed: str
+    check: str
+    interpretation: str
+    status: Literal["consistent", "discrepancy", "pending"]
+
+
+class MsaCfdRow(Contract):
+    situation: str
+    cfd: bool
+    decision: str
+    reason: str
+
+
+class MsaCatalystTest(Contract):
+    n: int
+    slope: Num
+    intercept: Num
+    r2: Num
+    kla_1_s: Num
+    gl_share: Num
+    text: str
+
+
+class MsaStage3(Contract):
+    blocked: str
+    plant_note: str
+    provisional: bool
+    time_table: list[Row]
+    da_table: list[Row]
+    plant: list[MsaPlantDa]
+    trends: list[MsaTrend]
+    prerequisites: list[Row]
+    notes: list[str]
+    controlling: list[str]
+    controlling_labels: list[str]
+    classification: Literal["pending", "inconclusive", "sensitive", "insensitive"]
+    headline: str
+    detail: str
+    cfd: list[MsaCfdRow]
+    catalyst_test: MsaCatalystTest | None
+    gate: MsaGate
+
+
+class MsaCriterion(Contract):
+    code: str
+    scenario: str
+    criterion: str
+    secondary: str
+    reason: str
+
+
+class MsaEvaluation(Contract):
+    mechanism: str
+    quantity: str
+    lab: str
+    plant: str
+    worst: str
+    requirement: str
+    status: Literal["met", "not_met", "pending"]
+    note: str
+
+
+class MsaStage4(Contract):
+    blocked: str
+    criteria: list[MsaCriterion]
+    evaluation: list[MsaEvaluation]
+    all_met: bool | None
+    setpoints: list[Row]
+    matrix: list[Row]
+    scale_ratio: Num
+    gate: MsaGate
+
+
+class MsaStage5(Contract):
+    required: bool
+    limiting: str = Field(description="Mechanism whose plant limiting ratio must be reproduced")
+    design: list[Row]
+    matched: list[Row]
+    acceptance_text: str
+    accepted: bool | None
+    gate: MsaGate
+
+
+class MsaStageStatus(Contract):
+    stage: int
+    label: str
+    status: str
+    code: MsaGateStatus
+    tone: MsaTone
+    detail: str
+
+
+class MsaVerdict(Contract):
+    kind: MsaTone
+    headline: str
+    detail: str
+
+
+class MsaSummary(Contract):
+    stages: list[MsaStageStatus]
+    verdict: MsaVerdict
+    actions: list[ActionOut]
+    scale_up_path: list[Row]
+    current_stage: int | None
+    complete: bool
+
+
+class MsaResult(Contract):
+    stage0: MsaStage0
+    stage1: MsaStage1
+    stage2: MsaStage2
+    stage3: MsaStage3
+    stage4: MsaStage4
+    stage5: MsaStage5
+    summary: MsaSummary
+
+
+class MsaReportRequest(Contract):
+    assessment: MsaRequest
+
+
+class MsaBlock(Contract):
+    code: str
+    title: str
+    question: str
+    triggers: str
+    shown_if: str
+
+
+class MsaQuestion(Contract):
+    code: str
+    block: str
+    text: str
+    detail: str
+    answers: list[OptionItem]
+
+
+class MsaStageInfo(Contract):
+    stage: int
+    title: str
+    goal: str
+    inputs: str
+    outputs: str
+    gate: str
+    plant_data: str
+
+
+class MsaOptions(Contract):
+    protocol_version: str
+    lists: dict[str, list[OptionItem]] = Field(description="Pick lists by name")
+    strings: dict[str, list[str]] = Field(description="Plain choice / text lists by name")
+    blocks: list[MsaBlock]
+    questions: list[MsaQuestion]
+    stages: list[MsaStageInfo]
+    tables: dict[str, list[Row]] = Field(description="Reference tables of the protocol")
+    response_directions: dict[str, str] = Field(description="Response type -> default direction")
+    limitations: str

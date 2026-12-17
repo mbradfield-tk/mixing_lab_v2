@@ -710,7 +710,8 @@ def test_built_web_app_is_served_with_client_side_routes(monkeypatch, tmp_path):
                  "/app/particles", "/app/reactions", "/app/fluids", "/app/vessels",
                  "/app/recorded-results", "/app/crystallization-sensitivity",
                  "/app/vessel-assessment", "/app/vessel-comparison", "/app/heat-transfer",
-                 "/app/bourne-protocol", "/app/reaction-sensitivity"):
+                 "/app/bourne-protocol", "/app/reaction-sensitivity",
+                 "/app/mixing-sensitivity-analysis"):
         res = web.get(path)
         assert res.status_code == 200 and "<div id=root>" in res.text, path
     assert web.get("/app/assets/app.js").text == "console.log(1)"

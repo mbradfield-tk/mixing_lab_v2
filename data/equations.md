@@ -240,7 +240,7 @@ Sources:
 # Mixing times
 
 ## Blend time (95 %)
-Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol, Reaction Sensitivity
+Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol, Reaction Sensitivity, Mixing Sensitivity Analysis
 
 $$
 \theta_{95} = \frac{5.2\,T^{1.5} H^{0.5}}{{N_p}^{1/3}\,N D^2}
@@ -253,7 +253,7 @@ Sources:
 - Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 9
 
 ## Engulfment micromixing time
-Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol, Reaction Sensitivity
+Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol, Reaction Sensitivity, Mixing Sensitivity Analysis
 
 $$
 t_E = 17.3\left(\frac{\nu}{\varepsilon}\right)^{1/2}
@@ -297,7 +297,7 @@ Sources:
 # Reaction time & Damköhler numbers
 
 ## Characteristic reaction time
-Used in: Vessel Assessment, Vessel Comparison, Reaction Sensitivity
+Used in: Vessel Assessment, Vessel Comparison, Reaction Sensitivity, Mixing Sensitivity Analysis
 
 $$
 t_{rxn} = \frac{1}{k}\ \text{(1st order)}, \qquad \frac{1}{k\,C_0}\ \text{(2nd order)}, \qquad \frac{C_0}{k}\ \text{(0th order)}
@@ -336,7 +336,7 @@ Sources:
 # Mass transfer
 
 ## Sparged gas–liquid kLa (van 't Riet)
-Used in: Vessel Assessment, Vessel Comparison
+Used in: Vessel Assessment, Vessel Comparison, Mixing Sensitivity Analysis
 
 $$
 k_La = C_1 \left(\frac{P}{V}\right)^{C_2} {v_s}^{C_3}
@@ -353,7 +353,7 @@ Sources:
 - van 't Riet, K. (1979). Review of measuring methods and results in non-viscous gas–liquid mass transfer in stirred vessels. [*Ind. Eng. Chem. Process Des. Dev.*](https://doi.org/10.1021/i260071a001) 18(3), 357–364
 
 ## Free-surface kLa (Lamont–Scott)
-Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol
+Used in: Vessel Assessment, Vessel Comparison, Bourne Protocol, Mixing Sensitivity Analysis
 
 $$
 k_La_{surf} = 0.4\,{D_{mol}}^{1/2}\left(\frac{\bar\varepsilon}{\nu}\right)^{1/4}\cdot\frac{\pi {D_T}^2/4}{V}
@@ -419,7 +419,7 @@ Sources:
 - Deeth, B.P., Penney, W.R. & Reeder, M.F. (2000). Gas dispersion from vessel headspace: experimental scale-up studies to maintain kLa constant. AIChE Annual Meeting, Los Angeles, Session 178
 
 ## Solid–liquid mass transfer
-Used in: Vessel Assessment, Vessel Comparison
+Used in: Vessel Assessment, Vessel Comparison, Mixing Sensitivity Analysis
 
 $$
 Sh = 2 + 0.6\,{Re_p}^{1/2} Sc^{1/3}, \qquad k_{SL} = \frac{Sh\,D_{mol}}{d_p}, \qquad k_La_{SL} = k_{SL}\,\frac{6\,\phi_s}{d_p}
@@ -432,7 +432,7 @@ Sources:
 - Harriott, P. (1962). Mass transfer to particles: Part I. Suspended in agitated tanks. [*AIChE J.*](https://doi.org/10.1002/aic.690080122) 8(1), 93–101
 
 ## Liquid–liquid dispersion screen
-Used in: Fluid Database (blends)
+Used in: Fluid Database (blends), Mixing Sensitivity Analysis
 
 $$
 We = \frac{\rho_c N^2 D^3}{\sigma_{LL}}, \qquad \frac{d_{32}}{D} = 0.053\,We^{-0.6}(1 + 3\phi_d)
@@ -466,7 +466,7 @@ Sources:
 - Schiller, L. & Naumann, A. (1935). *Z. Ver. Dtsch. Ing.* 77, 318–320
 
 ## Just-suspended speed (Zwietering)
-Used in: Vessel Assessment, Vessel Comparison
+Used in: Vessel Assessment, Vessel Comparison, Mixing Sensitivity Analysis
 
 $$
 N_{js} = S\,\nu^{0.1} {d_p}^{0.2}\left(\frac{g\,\Delta\rho}{\rho_L}\right)^{0.45} X^{0.13} D^{-0.85}
@@ -484,7 +484,7 @@ Sources:
 - Zwietering, Th.N. (1958). Suspending of solid particles in liquid by agitators. [*Chem. Eng. Sci.*](https://doi.org/10.1016/0009-2509%2858%2985031-9) 8(3–4), 244–253
 
 ## Just-suspended speed (Grenville–Mak–Brown)
-Used in: Vessel Assessment, Vessel Comparison
+Used in: Vessel Assessment, Vessel Comparison, Mixing Sensitivity Analysis
 
 $$
 N_{js} = z\,{N_p}^{-1/3} D^{-2/3}\left(\frac{g\,\Delta\rho}{\rho_L}\right)^{1/2} {X_v}^{0.154} {d_p}^{0.167}\left(\frac{C}{D}\right)^{0.1}
@@ -826,7 +826,7 @@ Sources:
 - Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 6 and 9
 
 ## Bourne Protocol set-points
-Used in: Bourne Protocol, Reaction Sensitivity
+Used in: Bourne Protocol, Reaction Sensitivity, Mixing Sensitivity Analysis
 
 $$
 N = \left(\frac{(P/m)\,V}{N_p D^5}\right)^{1/3}
@@ -836,6 +836,177 @@ $$
 - **Test 3** uses $\varepsilon_{loc} = r\,\bar\varepsilon$ for each feed location, with $t_E$ from the engulfment model.
 
 A KPI is flagged sensitive when its largest change from the centre value exceeds the threshold (default 5 %).
+
+Sources:
+- Bourne, J.R. (2003). Mixing and the selectivity of chemical reactions. [*Org. Process Res. Dev.*](https://doi.org/10.1021/op020074q) 7(4), 471–508
+
+# Mixing Sensitivity Analysis
+
+The staged assessment (Stage 0 triage to Stage 5 confirmation) compares every transport time with the reaction time on one scale, $Da_i = t_i/t_R$, at the conditions of each screening run and at the plant condition. The entries below are the relations specific to that page; it also uses the blend-time, engulfment, just-suspended-speed, $k_La$ and drop-size correlations listed above.
+
+## Baseline variability and meaningful change
+Used in: Mixing Sensitivity Analysis
+
+$$
+s = \sqrt{\frac{\sum (x_i - \bar x)^2}{n-1}}, \qquad \Delta_{meaningful} = \max\left(3s,\; f\,L_{spec}\right)
+$$
+
+$s$ is the run-to-run standard deviation of at least two, preferably three, independent baseline runs; $f$ is the agreed fraction of the specification limit $L_{spec}$ (or purge capacity). A screening run is significant when its response differs from the baseline by at least the meaningful change, and Gate 1 requires the meaningful change to be at least $3s$.
+
+Sources:
+- Sarafinas, A. (2018). Bourne protocol for assessing mixing sensitivity
+- Bourne, J.R. (2003). Mixing and the selectivity of chemical reactions. [*Org. Process Res. Dev.*](https://doi.org/10.1021/op020074q) 7(4), 471–508
+
+## Reaction time from the available kinetic information
+Used in: Mixing Sensitivity Analysis
+
+$$
+t_R = \frac{1}{k_2\,c_{A0}} \;\text{(rate constant)}, \qquad t_R = \frac{t_{1/2}}{\ln 2} \;\text{(half-life)}
+$$
+
+| Information available | $t_R$ | Confidence |
+|---|---|---|
+| Intrinsic rate constant | from the rate law (see *Characteristic reaction time*) | High |
+| Half-life, or a conversion–time profile | $t_{1/2}/\ln 2$, or the time entered | Medium |
+| Calorimetry: heat flow follows dosing | upper bound (e.g. $< 0.1$–1 s) | Low–medium |
+| Qualitative only ("complete on addition") | upper bound of 1 s | Low |
+
+When $t_R$ is only an upper bound, every $Da$ is a lower bound (shown as "≥"). A lower bound of $t_R$ closes the range; a step is called mixing-insensitive only when the upper value of every plant-scale $Da$ stays below 0.1.
+
+Sources:
+- Bałdyga, J. & Bourne, J.R. (1999). [*Turbulent Mixing and Chemical Reactions*](https://openlibrary.org/isbn/0471981710), Wiley
+- Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 13
+
+## Screening run settings
+Used in: Mixing Sensitivity Analysis
+
+$$
+N = \left(\frac{(P/m)\,V}{P_o D^5}\right)^{1/3}, \qquad \varepsilon_{loc} = \varphi\,\bar\varepsilon
+$$
+
+Runs 2 and 3 use 0.1× and 10× the centre-point $P/m$ (the plant value, or 0.2 W/kg); runs 4 and 5 use $t_{f0}/3$ and $3\,t_{f0}$; run 6 feeds at the other location. Every speed is held inside the vessel range, the safe range recorded in Stage 0 and the physical limits entered ($N_{js}$, $N_{jd}$, flooding; surface aeration), and every feed time inside the safe feed-time range; the $P/m$ actually achieved is reported. Rules of thumb for $\varphi = \varepsilon_{loc}/\bar\varepsilon$ are 0.1 at the surface, 1 subsurface in the bulk and 2 in the impeller zone.
+
+Sources:
+- Sarafinas, A. (2018). Bourne protocol for assessing mixing sensitivity
+- Bourne, J.R. (2003). Mixing and the selectivity of chemical reactions. [*Org. Process Res. Dev.*](https://doi.org/10.1021/op020074q) 7(4), 471–508
+
+## Feed-plume mesomixing times
+Used in: Mixing Sensitivity Analysis
+
+$$
+t_S = A\left(\frac{{\Lambda_c}^2}{\varepsilon_{loc}}\right)^{1/3}, \quad \Lambda_c = \left(\frac{Q_B}{\pi u}\right)^{1/2}, \qquad t_D = \frac{Q_B}{u\,D_t}
+$$
+
+| Symbol | Description | Units |
+|---|---|---|
+| $Q_B$ | Volumetric feed rate | m³/s |
+| $u$ | Local mean velocity past the feed point, estimated as a fraction of the tip speed (0.05 at the surface, 0.15 in the bulk, 0.5 in the impeller zone) | m/s |
+| $A$ | Constant, 1–2 (1.2 by default) | – |
+| $D_t$ | Turbulent diffusivity, $0.1\,k^2/\varepsilon$ with $k = (\varepsilon L)^{2/3}$, i.e. $0.1\,\varepsilon^{1/3} L^{4/3}$; $L = 0.1\,D$ | m²/s |
+
+$t_S$ is the inertial-convective disintegration of the feed plume and $t_D$ its turbulent dispersion. The velocity and diffusivity are order-of-magnitude estimates; enter CFD or measured values where the decision depends on them. Feed-pipe back-mixing is flagged when the feed velocity $Q_B/(\pi d^2/4)$ is below $u$.
+
+Sources:
+- Bałdyga, J., Bourne, J.R. & Hearn, S.J. (1997). Interaction between chemical reactions and mixing on various scales. [*Chem. Eng. Sci.*](https://doi.org/10.1016/S0009-2509%2896%2900430-7) 52(4), 457–466
+- Bałdyga, J., Bourne, J.R. & Zimmermann, B. (1993). Influence of feed pipe diameter on mesomixing in stirred tank reactors. *Chem. Eng. Sci.* 48
+
+## Critical feed time
+Used in: Mixing Sensitivity Analysis
+
+$$
+t_{f,crit} = \frac{V_{feed}}{\min(Q_S, Q_D)}, \qquad Q_S = \pi u\,\varepsilon_{loc}\left(\frac{t_E}{A}\right)^3, \quad Q_D = t_E\,u\,D_t
+$$
+
+The feed time above which mesomixing is no slower than micromixing at the feed point ($t_S \le t_E$ and $t_D \le t_E$), so the outcome no longer depends on the feed rate. It grows with scale because $\Lambda_c$ grows with $Q_B$. The plateau found in the feed-time runs of the screen takes precedence at lab scale.
+
+Sources:
+- Bałdyga, J., Bourne, J.R. & Hearn, S.J. (1997). [*Chem. Eng. Sci.*](https://doi.org/10.1016/S0009-2509%2896%2900430-7) 52(4), 457–466
+
+## Damköhler numbers by mechanism
+Used in: Mixing Sensitivity Analysis
+
+$$
+Da_i = \frac{t_i}{t_R}
+$$
+
+| Mechanism | Transport time $t_i$ |
+|---|---|
+| Micromixing | $t_E$ at $\varepsilon_{loc}$ |
+| Mesomixing | $t_S$ and $t_D$ |
+| Macromixing | $\theta_{95}$; semi-batch: the dosing ratio $\theta_{95}/t_f$ ($\theta_{95}/t_R$ once the reaction is slower than the feed) |
+| Solid–liquid | $1/(k_{SL}a_s)$ |
+| Liquid–liquid | $1/(k_L a)$, $a = 6\varphi/d_{32}$ |
+| Gas–liquid | $1/(k_La)$ |
+
+| $Da$ | Classification |
+|---|---|
+| $< 0.1$ | Not limited by that mechanism |
+| $0.1$–$10$ | Transitional / sensitive |
+| $> 10$ | Transport-controlled |
+
+For the interphase cases $t_R = c^*/r_{max}$ when both are entered ($1/(\eta k_r w)$ for a solid catalyst), which makes $Da = r_{max}/(k\,a\,c^*)$. A $Da$ within about 3× of a threshold needs CFD or an additional experiment to support the classification.
+
+Sources:
+- Bałdyga, J. & Bourne, J.R. (1999). [*Turbulent Mixing and Chemical Reactions*](https://openlibrary.org/isbn/0471981710), Wiley
+- Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 13
+- Danckwerts, P.V. (1970). *Gas–Liquid Reactions*, McGraw-Hill
+
+## Hatta number and three-phase resistances
+Used in: Mixing Sensitivity Analysis
+
+$$
+Ha = \frac{\sqrt{k_2\,c_B\,D_A}}{k_L}, \qquad R_{obs} = \frac{c^*}{\dfrac{1}{k_La} + \dfrac{1}{k_{SL}a_s} + \dfrac{1}{\eta\,k_r\,w}}
+$$
+
+$Ha < 0.3$: reaction in the bulk; $0.3$–$3$: intermediate; $Ha > 3$: reaction in the film, where the rate depends on interfacial area and not on $k_L$. $k_L$ is taken from the small-eddy model for gas–liquid and from the rigid-sphere correlation at $d_{32}$ for liquid–liquid. In the catalyst-loading test $c^*/R_{obs}$ is fitted against $1/w$: the intercept is $1/(k_La)$ and the slope the combined liquid–solid and particle resistance. Under sparging the just-suspended speed is raised to $N_{jsg} = N_{js} + a\,Q_{vvm}$ ($a$ = 0.94 s⁻¹ per vvm by default, disc turbine).
+
+Sources:
+- Danckwerts, P.V. (1970). *Gas–Liquid Reactions*, McGraw-Hill
+- Ramachandran, P.A. & Chaudhari, R.V. (1983). *Three-Phase Catalytic Reactors*, Gordon and Breach
+- Chapman, C.M., Nienow, A.W., Cooke, M. & Middleton, J.C. (1983). Particle–gas–liquid mixing in stirred vessels. *Chem. Eng. Res. Des.* 61, 71–81 and 167–181
+
+## Provisional plant blend time
+Used in: Mixing Sensitivity Analysis
+
+$$
+\theta_{95} = 5.2\left(\frac{4}{\pi}\right)^{1/3}\left(\frac{T}{D}\right)^{1/3}\frac{T^{2/3}}{\bar\varepsilon^{1/3}}, \qquad T = \left(\frac{4V}{\pi}\right)^{1/3}
+$$
+
+The blend-time correlation written for a vessel of volume $V$ with $H = T$ at a given $\bar\varepsilon$; it does not depend on the power number. It is used while the plant vessel is not yet selected (0.2 W/kg, $D/T$ = 1/3 by default), and the plant values are then labelled provisional.
+
+Sources:
+- Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 9
+
+## Standard scale-up rules
+Used in: Mixing Sensitivity Analysis
+
+$$
+N \propto D^{-x}: \quad \frac{P}{V} \propto D^{2-3x}, \quad \theta_{95} \propto D^{x}, \quad t_E \propto D^{(3x-2)/2}, \quad \frac{N}{N_{js}} \propto D^{0.85-x}
+$$
+
+| Rule | $x$ |
+|---|---|
+| Constant $N$ (constant $\theta_{95}$) | 0 |
+| Constant $P/V$ | 2/3 |
+| Constant $N/N_{js}$ | 0.85 |
+| Constant tip speed | 1 |
+| Constant $Re$ | 2 |
+
+Under geometric similarity and turbulent flow: $Re \propto D^{2-x}$, tip speed $\propto D^{1-x}$, mean shear $k_sN \propto D^{-x}$, Kolmogorov shear $\propto D^{(2-3x)/2}$, $k_La \propto D^{0.4(2-3x)}$ at constant $v_s$ and $D^{0.4(2-3x)+0.5}$ at constant vvm. The page tabulates the change for the actual diameter ratio; plant vessels are rarely geometrically similar to lab reactors, so the Damköhler table uses the actual geometry.
+
+Sources:
+- Paul *et al.* (2004). [*Handbook of Industrial Mixing*](https://doi.org/10.1002/0471451452), Ch. 9 and 13
+- Zwietering, T.N. (1958). Suspending of solid particles in liquid by agitators. *Chem. Eng. Sci.* 8, 244–253
+- van 't Riet, K. (1979). *Ind. Eng. Chem. Process Des. Dev.* 18(3), 357–364
+
+## Expected plant response from the screening runs
+Used in: Mixing Sensitivity Analysis
+
+$$
+y(t_E) = y_0 + \left(y_1 - y_0\right)\frac{\ln t_E - \ln t_{E,0}}{\ln t_{E,1} - \ln t_{E,0}}
+$$
+
+For a micromixing-controlled step the response expected at the plant feed point is read from the screening runs at the same engulfment time, interpolated on $\ln t_E$ between the two runs that bracket it ($y_0$ at $t_{E,0}$, $y_1$ at $t_{E,1}$). A plant $t_E$ beyond the range screened takes the nearest run and is flagged. The criterion is met when the expected response stays within baseline ± the meaningful change; the Stage 5 confirmation run is the proof.
 
 Sources:
 - Bourne, J.R. (2003). Mixing and the selectivity of chemical reactions. [*Org. Process Res. Dev.*](https://doi.org/10.1021/op020074q) 7(4), 471–508

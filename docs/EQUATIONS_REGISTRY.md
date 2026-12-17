@@ -156,6 +156,25 @@ The user-facing version of these equations is the **Equations Reference** page (
 | B4 | KPI sensitivity | max\|KPI − centre\|/centre > 5 % | `utils/bourne_kpi` | – | ⚠️ Heuristic threshold (configurable) |
 | B5 | Scale-up match | Solve parameter(N or V) = basis value with the full hydro model; flag results outside the window | `core/scale_up.match_parameter` | HIM Ch. 6 and Ch. 9 | ✅ |
 
+### Mixing Sensitivity Analysis (protocol v0.16)
+
+| # | Quantity | Equation | Code | Source | Status |
+|---|----------|----------|------|--------|--------|
+| S1 | Feed-plume scale and disintegration time | Λ_c = (Q_B/(πu))^½; t_S = A(Λ_c²/ε_loc)^⅓, A = 1.2 | `mixing_times.feed_plume_scale`, `mesomixing_time_disintegration` | Bałdyga, Bourne & Hearn (1997) | ✅ form. ⚠️ u is estimated as a fraction of the tip speed (0.05 / 0.15 / 0.5). |
+| S2 | Plume dispersion time | t_D = Q_B/(u·D_t) | `mesomixing_time_dispersion` | Bałdyga, Bourne & Hearn (1997) | ✅ form |
+| S3 | Turbulent diffusivity | D_t = 0.1 k²/ε with k = (εL)^⅔, L = 0.1 D | `turbulent_diffusivity` | k–ε eddy diffusivity | ⚠️ Order-of-magnitude closure; overridden by CFD values |
+| S4 | Critical feed time | t_f,crit = V_feed / min(πuε(t_E/A)³, t_E·u·D_t) | `msa_rules.critical_feed_time` | From S1–S3 (t_S, t_D ≤ t_E) | ⚠️ Derived estimate; the screened plateau takes precedence |
+| S5 | Da by mechanism | Da_i = t_i/t_R; semi-batch macromixing θ95/max(t_f, t_R) | `msa_rules.mixing_da`, `interphase` | Protocol v0.16 §8.1 | ✅ |
+| S6 | Da bands | < 0.1, 0.1–10, > 10; within 3× of a threshold needs support | `msa_rules.da_band`, `near_threshold` | Protocol v0.16 Table 8-2, §11.2 | ⚠️ Screening thresholds |
+| S7 | Reaction time and bounds | 1/(k₂c_A0); t½/ln 2; upper bound from calorimetry or qualitative data | `msa_rules.reaction_time` | Protocol v0.16 Table 6-3 | ✅ |
+| S8 | Meaningful change | max(3s, f·limit), s with n − 1 | `msa_rules.baseline_stats`, `chemistry` | Protocol v0.16 §6.2 | ✅ |
+| S9 | Hatta number | Ha = (k₂c_B D_A)^½/k_L | `msa_rules.hatta` | Danckwerts (1970) | ✅ form. ⚠️ k_L from the small-eddy model (G–L) or a rigid sphere at d32 (L–L) |
+| S10 | Gassed just-suspended speed | N_jsg = N_js + a·Q_vvm, a = 0.94 s⁻¹ per vvm | `msa_rules.interphase` | Chapman et al. (1983), disc turbine | ⚠️ Impeller-specific; a is an input |
+| S11 | Catalyst-loading test | c*/R_obs = 1/(k_La) + (1/w)·[…]: linear fit | `msa_rules.catalyst_test` | Ramachandran & Chaudhari (1983) | ✅ |
+| S12 | Provisional blend time | θ95 = 5.2(4/π)^⅓ (T/D)^⅓ T^⅔/ε̄^⅓, H = T | `msa_rules.provisional_blend_time` | M1 rewritten for a given ε̄ | ✅ (algebra) |
+| S13 | Standard scale-up rules | N ∝ D^−x; exponents of protocol Table 10-0 | `msa_rules.scale_matrix` | HIM Ch. 9; Zwietering (1958); van 't Riet (1979) | ✅ (geometric similarity) |
+| S14 | Expected plant response | Interpolation of the screening responses on ln t_E | `msa_rules.predict_response` | – | ⚠️ Empirical read-across, confirmed in Stage 5 |
+
 ## 10. ROM / experimental correlations
 
 | Item | Location | Status |

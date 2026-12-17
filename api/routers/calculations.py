@@ -11,6 +11,7 @@ from api.routers import attachment
 from api.routers.databases import SessionId, read_upload
 from core import fluids, units
 from core import schemas as s
+from core import msa_services
 from core import services as sv
 from core.serialize import jsonable
 from reports import service as report_service
@@ -18,6 +19,7 @@ from reports.service import assessment_result, comparison_page
 
 assessment = APIRouter(prefix="/assessment", tags=["Vessel Assessment"])
 sensitivity = APIRouter(prefix="/sensitivity", tags=["Reaction Sensitivity"])
+msa = APIRouter(prefix="/msa", tags=["Mixing Sensitivity Assessment"])
 comparison = APIRouter(prefix="/comparison", tags=["Vessel Comparison"])
 bourne = APIRouter(prefix="/bourne", tags=["Bourne Protocol"])
 heat = APIRouter(prefix="/heat-transfer", tags=["Heat Transfer"])
@@ -103,6 +105,16 @@ def sensitivity_reaction_defaults(
 @sensitivity.post("/bourne-import", summary="Parse a Bourne Protocol results CSV")
 async def sensitivity_bourne_import(file: UploadFile = File(...)) -> s.BourneImport:
     return sv.bourne_import(await read_upload(file))
+
+
+@msa.get("/options", summary="Question set, pick lists and reference tables of the protocol")
+def msa_options() -> s.MsaOptions:
+    return msa_services.msa_options()
+
+
+@msa.post("/assess", summary="Stage 0-5 results and gates of the Mixing Sensitivity Assessment")
+def msa_assess(req: s.MsaRequest) -> s.MsaResult:
+    return msa_services.msa_assess(req)
 
 
 @comparison.post("", summary="Operating envelopes of several vessels (tables)")
@@ -240,4 +252,4 @@ def option_lists() -> s.OptionsResult:
     return sv.options()
 
 
-ROUTERS = [assessment, sensitivity, comparison, bourne, heat, fluid, unit, options, kinetics]
+ROUTERS = [assessment, sensitivity, msa, comparison, bourne, heat, fluid, unit, options, kinetics]

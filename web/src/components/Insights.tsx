@@ -171,10 +171,12 @@ export function LogScale({
   const ticks: number[] = [];
   for (let e = Math.ceil(Math.log10(min)); e <= Math.floor(Math.log10(max)); e++) ticks.push(10 ** e);
   const edges = zones.map((z) => logPosition(z.to, min, max));
-  const placed = markers
-    .map((m) => ({ ...m, pos: logPosition(m.value, min, max) }))
-    .sort((a, b) => a.pos - b.pos)
-    .map((m, i, all) => ({ ...m, row: i > 0 && m.pos - all[i - 1].pos < 22 ? (i % 2) : 0 }));
+  // A marker close to its left neighbour goes on the other row, so their labels do not overlap.
+  const placed: ((typeof markers)[number] & { pos: number; row: number })[] = [];
+  for (const m of markers.map((mk) => ({ ...mk, pos: logPosition(mk.value, min, max) })).sort((a, b) => a.pos - b.pos)) {
+    const prev = placed[placed.length - 1];
+    placed.push({ ...m, row: prev && m.pos - prev.pos < 22 ? 1 - prev.row : 0 });
+  }
   const rows = Math.max(1, ...placed.map((m) => m.row + 1));
   return (
     <div className="log-scale">

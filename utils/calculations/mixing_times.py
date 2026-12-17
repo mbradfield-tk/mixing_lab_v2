@@ -21,6 +21,14 @@ Wiley (1999).
         Ref: Baldyga, Bourne & Hearn (1997), Chem. Eng. Sci. 52, 457
         (doi:10.1016/S0009-2509(96)00430-7); Myerson (2019) Ch. 8.  The feed-pipe
         diameter stands in for the integral scale Lambda_C.
+    feed_plume_scale, mesomixing_time_disintegration, mesomixing_time_dispersion
+        (Lambda_c = (Q_B/(pi u))^(1/2); t_S = A (Lambda_c^2/eps)^(1/3); t_D = Q_B/(u D_t))
+        The two mesomixing mechanisms with the plume scale from the feed rate Q_B and the
+        local velocity u.  Ref: Baldyga, Bourne & Hearn (1997), as above; Baldyga, Bourne &
+        Zimmermann (1993) for the feed-pipe / back-mixing effect.
+    turbulent_diffusivity (D_t = 0.1 k^2/eps with k = (eps L)^(2/3))
+        k-epsilon eddy diffusivity (C_mu/Sc_t ~ 0.1) with the turbulence energy
+        from the integral scale L.  Order-of-magnitude estimate.  [heuristic closure]
     kolmogorov_length (eta = (nu^3/eps)^(1/4))
         Ref: Myerson (2019) Ch. 8 (Baldyga).  [in context/]
     blend_time_turbulent (theta_95 = 5.2 T^1.5 H^0.5 / (Po^(1/3) N D^2))
@@ -49,6 +57,7 @@ import numpy as np
 GRENVILLE_CONSTANT = 5.2        # Grenville (1992) blend-time coefficient
 ENGULFMENT_CONSTANT = 17.3      # Baldyga & Bourne engulfment model constant
 MESOMIXING_CONSTANT = 1.2       # Baldyga & Bourne mesomixing (inertial-convective) constant
+TURBULENT_DIFFUSIVITY_COEFF = 0.1   # C_mu / Sc_t of the k-epsilon eddy diffusivity
 EPSILON_MAX_COEFF = 1.04
 EPSILON_MAX_X_DEFAULT = 15.0
 
@@ -97,6 +106,45 @@ def mesomixing_time(epsilon: float, d_feed: float) -> float:
     if epsilon <= 0 or d_feed <= 0:
         return np.inf
     return MESOMIXING_CONSTANT * (d_feed**2 / epsilon) ** (1.0 / 3.0)
+
+
+def feed_plume_scale(Q_B: float, u: float) -> float:
+    """Integral scale of the feed plume  Λ_c = (Q_B / (π u))^(1/2)  (m).
+
+    ``Q_B`` is the volumetric feed rate (m³/s) and ``u`` the local mean velocity past the
+    feed point (m/s).
+    """
+    if Q_B <= 0 or u <= 0:
+        return 0.0
+    return float(np.sqrt(Q_B / (np.pi * u)))
+
+
+def mesomixing_time_disintegration(Q_B: float, u: float, epsilon: float,
+                                   A: float = MESOMIXING_CONSTANT) -> float:
+    """Inertial-convective disintegration of the feed plume.
+    t_S = A · (Λ_c² / ε)^(1/3) with Λ_c = (Q_B/(π u))^(1/2);  A ≈ 1–2.
+    """
+    lam = feed_plume_scale(Q_B, u)
+    if epsilon <= 0 or lam <= 0:
+        return np.inf if epsilon <= 0 else 0.0
+    return A * (lam**2 / epsilon) ** (1.0 / 3.0)
+
+
+def turbulent_diffusivity(epsilon: float, L: float) -> float:
+    """Turbulent diffusivity estimate  D_t = 0.1 k²/ε  with  k = (ε L)^(2/3),
+    i.e. D_t = 0.1 ε^(1/3) L^(4/3)  (m²/s); ``L`` is the turbulence integral scale (m)."""
+    if epsilon <= 0 or L <= 0:
+        return 0.0
+    return TURBULENT_DIFFUSIVITY_COEFF * epsilon ** (1.0 / 3.0) * L ** (4.0 / 3.0)
+
+
+def mesomixing_time_dispersion(Q_B: float, u: float, D_t: float) -> float:
+    """Turbulent dispersion of the feed plume.  t_D = Q_B / (u · D_t)."""
+    if Q_B <= 0:
+        return 0.0
+    if u <= 0 or D_t <= 0:
+        return np.inf
+    return Q_B / (u * D_t)
 
 
 def kolmogorov_length(nu: float, epsilon: float) -> float:

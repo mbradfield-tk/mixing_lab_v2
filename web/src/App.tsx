@@ -1,8 +1,9 @@
 import { lazy, Suspense, type ReactNode } from "react";
-import { Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { CrystallizationSensitivity } from "./pages/CrystallizationSensitivity";
 import { Home } from "./pages/Home";
+import { Materials } from "./pages/Materials";
 import { NotFound } from "./pages/NotFound";
 import { ParticleDatabase } from "./pages/ParticleDatabase";
 import { ReactionDatabase } from "./pages/ReactionDatabase";
@@ -31,6 +32,9 @@ const BourneProtocol = lazy(() => import("./pages/BourneProtocol").then((m) => (
 const MixingSensitivity = lazy(() =>
   import("./pages/MixingSensitivity").then((m) => ({ default: m.MixingSensitivity })),
 );
+const MixingSensitivityAnalysis = lazy(() =>
+  import("./pages/MixingSensitivityAnalysis").then((m) => ({ default: m.MixingSensitivityAnalysis })),
+);
 
 const deferred = (page: ReactNode) => <Suspense fallback={<p>Loading…</p>}>{page}</Suspense>;
 const kept = (key: string, page: ReactNode) => <PersistentPage page={key}>{deferred(page)}</PersistentPage>;
@@ -41,9 +45,12 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<Home />} />
         <Route path="vessels" element={deferred(<VesselDatabase />)} />
-        <Route path="fluids" element={deferred(<FluidDatabase />)} />
+        <Route path="materials" element={<Materials />} />
+        <Route path="materials/fluids" element={deferred(<FluidDatabase />)} />
+        <Route path="materials/particles" element={<ParticleDatabase />} />
+        <Route path="fluids" element={<Navigate to="/materials/fluids" replace />} />
+        <Route path="particles" element={<Navigate to="/materials/particles" replace />} />
         <Route path="reactions" element={<ReactionDatabase />} />
-        <Route path="particles" element={<ParticleDatabase />} />
         <Route path="recorded-results" element={<RecordedResults />} />
         <Route path="crystallization-sensitivity" element={<CrystallizationSensitivity />} />
         <Route path="vessel-assessment" element={kept("vessel-assessment", <VesselAssessment />)} />
@@ -51,6 +58,10 @@ export function App() {
         <Route path="heat-transfer" element={kept("heat-transfer", <HeatTransfer />)} />
         <Route path="bourne-protocol" element={kept("bourne-protocol", <BourneProtocol />)} />
         <Route path="reaction-sensitivity" element={kept("reaction-sensitivity", <MixingSensitivity />)} />
+        <Route
+          path="mixing-sensitivity-analysis"
+          element={kept("mixing-sensitivity-analysis", <MixingSensitivityAnalysis />)}
+        />
         <Route path="unit-converter" element={<UnitConverter />} />
         <Route path="equations-reference" element={deferred(<EquationsReference />)} />
         <Route path="*" element={<NotFound />} />

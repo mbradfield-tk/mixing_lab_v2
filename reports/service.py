@@ -14,7 +14,7 @@ from core import bourne_plan as plan
 from core.records import range_midpoint, sf
 from core import scale_up
 from core import sensitivity_rules as rules
-from core import services
+from core import msa_services, services
 from core.envelope import envelope_data, operating_window
 from utils.calculations import compute_reactor_hydro
 from core.operating_point import evaluate_point, njs_split, solids_static
@@ -24,6 +24,7 @@ from reports import snapshots
 from reports import bourne_tables as btables
 from reports import comparison_tables as ctables
 from reports.tables import assessment_tables
+from reports import msa_pdf
 from reports import pdf as rb
 from viz import theme
 from viz import vessel as viz_vessel
@@ -355,11 +356,20 @@ def reaction_profile_report(req: s.ReactionProfileRequest) -> ReportFile:
     return _heat_report(reaction_profile_snapshot(req), req.reactor)
 
 
+def msa_report(req: s.MsaReportRequest) -> ReportFile:
+    """Report of the Reaction Mixing Sensitivity Assessment (protocol Section 13.4)."""
+    a = req.assessment
+    label = "_".join(p for p in (a.record.project_name, f"step{a.record.step_id}" if a.record.step_id else "") if p)
+    return ReportFile(rb.report_filename("MixSensAssessment", label),
+                      msa_pdf.build_msa_pdf(a, msa_services.msa_assess(a)))
+
+
 # Endpoint table for ``POST /reports/{kind}``: request model and report builder.
 REPORTS = {
     "assessment": (s.AssessmentReportRequest, assessment_report),
     "comparison": (s.ComparisonRequest, comparison_report),
     "sensitivity": (s.ProtocolReportRequest, protocol_report),
+    "msa": (s.MsaReportRequest, msa_report),
     "bourne": (s.BourneReportRequest, bourne_report),
     "heat-cool": (s.HeatCoolRequest, heat_cool_report),
     "reaction-profile": (s.ReactionProfileRequest, reaction_profile_report),

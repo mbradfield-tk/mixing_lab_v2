@@ -91,7 +91,7 @@ DISPLAY_NAMES = {
     "Q_gen/Q_cool (%)": "Heat Capacity (Q_gen/Q_cool %)",
 }
 
-MODE_COLORS = {"Literature": _theme.PRIMARY, "ROM": _theme.BLUE, "Experimental": _theme.AMBER}
+MODE_COLORS = {"Literature": _theme.PRIMARY, "ROM": _theme.BLUE, "Experimental": _theme.CAUTION}
 
 
 def da_text(Da: float) -> str:
@@ -509,19 +509,19 @@ def build_envelope_fig(param: str, envelope: dict, V_L: float = 0.0):
         poly_y = np.concatenate([y_max, y_min[::-1], [y_max[0]]])
         fig.add_trace(go.Scatter(
             x=poly_x, y=poly_y, fill="toself", fillcolor=color, opacity=0.15,
-            line=dict(color=color, width=1), mode="lines",
+            line=dict(color=color, width=_theme.LINE_WIDTH), mode="lines",
             name=f"{mode_label} envelope", legendgroup=mode_label,
             hoverinfo="skip",
         ))
         fig.add_trace(go.Scatter(
             x=pct_arr, y=y_max, mode="lines",
-            line=dict(color=color, width=2),
+            line=dict(color=color, width=_theme.LINE_WIDTH),
             name=f"{mode_label} max V ({env_V_max:.1f} L)",
             legendgroup=mode_label,
         ))
         fig.add_trace(go.Scatter(
             x=pct_arr, y=y_min, mode="lines",
-            line=dict(color=color, width=2, dash="dot"),
+            line=dict(color=color, width=_theme.LINE_WIDTH, dash="dot"),
             name=f"{mode_label} min V ({env_V_min:.1f} L)",
             legendgroup=mode_label,
         ))
@@ -546,12 +546,12 @@ def build_envelope_fig(param: str, envelope: dict, V_L: float = 0.0):
         for da_val, da_color in _theme.DA_THRESHOLDS:
             fig.add_shape(type="line", x0=0, x1=1, y0=da_val, y1=da_val,
                           xref="paper", yref="y",
-                          line=dict(color=da_color, width=1.5, dash="dash"))
+                          line=dict(color=da_color, width=_theme.LINE_WIDTH, dash="dash"))
         fig.update_yaxes(type="log")
     if param == "Q_gen/Q_cool (%)":
         fig.add_shape(type="line", x0=0, x1=1, y0=100, y1=100,
                       xref="paper", yref="y",
-                      line=dict(color=_theme.LIMIT, width=1.5, dash="dash"))
+                      line=dict(color=_theme.LIMIT, width=_theme.LINE_WIDTH, dash="dash"))
 
     display = DISPLAY_NAMES.get(param, param)
     fig.update_layout(
@@ -801,20 +801,20 @@ def build_comparison_envelope_fig(param: str, curve_data: dict,
         fig.add_trace(go.Scatter(
             x=poly_x, y=poly_y,
             fill="toself", fillcolor=color, opacity=0.20,
-            line=dict(color=color, width=1), mode="lines",
+            line=dict(color=color, width=_theme.LINE_WIDTH), mode="lines",
             name=rname, showlegend=True, legendgroup=rname,
             hoverinfo="skip",
         ))
         # Max-volume boundary (solid)
         fig.add_trace(go.Scatter(
             x=pct_arr, y=y_maxV,
-            mode="lines", line=dict(color=color, width=2),
+            mode="lines", line=dict(color=color, width=_theme.LINE_WIDTH),
             showlegend=False, legendgroup=rname,
         ))
         # Min-volume boundary (dotted)
         fig.add_trace(go.Scatter(
             x=pct_arr, y=y_minV,
-            mode="lines", line=dict(color=color, width=2, dash="dot"),
+            mode="lines", line=dict(color=color, width=_theme.LINE_WIDTH, dash="dot"),
             showlegend=False, legendgroup=rname,
         ))
 
@@ -824,7 +824,7 @@ def build_comparison_envelope_fig(param: str, curve_data: dict,
             fig.add_shape(
                 type="line", x0=0, x1=1, y0=da_val, y1=da_val,
                 xref="paper", yref="y",
-                line=dict(color=da_color, width=1.5, dash="dash"),
+                line=dict(color=da_color, width=_theme.LINE_WIDTH, dash="dash"),
             )
         fig.update_yaxes(type="log")
 
@@ -832,7 +832,7 @@ def build_comparison_envelope_fig(param: str, curve_data: dict,
         fig.add_shape(
             type="line", x0=0, x1=1, y0=100.0, y1=100.0,
             xref="paper", yref="y",
-            line=dict(color=_theme.LIMIT, width=1.5, dash="dash"),
+            line=dict(color=_theme.LIMIT, width=_theme.LINE_WIDTH, dash="dash"),
         )
 
     display = DISPLAY_NAMES.get(param, param)

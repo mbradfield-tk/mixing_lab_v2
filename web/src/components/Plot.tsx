@@ -1,6 +1,6 @@
 import Plotly from "plotly.js-dist-min";
 import { useEffect, useRef } from "react";
-import { darkLayout, useTheme } from "../theme";
+import { darkData, darkLayout, useTheme } from "../theme";
 
 export interface Figure {
   data?: unknown[];
@@ -15,10 +15,12 @@ export default function Plot({ figure, height }: { figure: Figure; height?: numb
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const layout = theme === "dark" ? darkLayout(figure.layout ?? {}) : figure.layout;
+    const dark = theme === "dark";
+    const layout = dark ? darkLayout(figure.layout ?? {}) : figure.layout;
+    const data = dark ? darkData(figure.data ?? []) : (figure.data ?? []);
     void Plotly.react(
       el,
-      (figure.data ?? []) as Plotly.Data[],
+      data as Plotly.Data[],
       { ...layout, autosize: true, ...(height ? { height } : {}) } as Partial<Plotly.Layout>,
       { responsive: true, displaylogo: false, modeBarButtonsToRemove: ["lasso2d", "select2d", "autoScale2d"],
         toImageButtonOptions: { format: "png", scale: 2 } },

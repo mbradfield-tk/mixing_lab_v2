@@ -21,6 +21,7 @@ from core import auth, repositories as repos  # noqa: E402
 from core import schemas as s  # noqa: E402
 from core import services as sv  # noqa: E402
 from reports import charts  # noqa: E402
+from viz import theme  # noqa: E402
 
 import test_contracts as contracts  # noqa: E402
 from golden_helpers import PARITY, REQUESTS  # noqa: E402
@@ -129,6 +130,24 @@ def test_every_chart_kind_returns_plotly_json(client):
         assert res.status_code == 200, (kind, res.text)
         figs = res.json()["figures"]
         assert figs and all("data" in f and "layout" in f for f in figs.values()), kind
+        for f in figs.values():
+            _assert_takeda_lines(kind, f)
+
+
+TAKEDA_HEX = {h.upper() for shades in theme.TAKEDA.values() for h in shades.values()}
+
+
+def _assert_takeda_lines(kind: str, fig: dict) -> None:
+    """Drawn plot lines are >= 2 pt and every explicit line colour is a Takeda palette colour."""
+    lines = [t.get("line") or {} for t in fig["data"] if "lines" in t.get("mode", "lines")]
+    lines += [sh.get("line") or {} for sh in fig["layout"].get("shapes", [])]
+    for line in lines:
+        width = line.get("width")
+        assert width is None or width == 0 or width >= theme.LINE_WIDTH, (kind, line)
+        color = line.get("color")
+        if isinstance(color, str) and color.startswith("#"):
+            assert color.upper() in TAKEDA_HEX, (kind, color)
+    assert all(c.upper() in TAKEDA_HEX for c in fig["layout"]["colorway"]), kind
 
 
 def test_page_wall_data_is_never_completed_from_the_vessel_record(client):

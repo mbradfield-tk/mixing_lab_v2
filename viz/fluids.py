@@ -20,9 +20,9 @@ def property_curves(name: str, curves: dict, T_C: float) -> go.Figure:
     for i, (_, y_arr) in enumerate(curves["series"]):
         r, c = i // 2 + 1, i % 2 + 1
         fig.add_trace(go.Scatter(x=T_arr, y=y_arr, mode="lines",
-                                 line={"width": 2, "color": theme.PRIMARY}, showlegend=False), row=r, col=c)
+                                 line={"width": theme.LINE_WIDTH, "color": theme.PRIMARY}, showlegend=False), row=r, col=c)
         fig.add_trace(go.Scatter(x=[T_C], y=[y_arr[idx]], mode="markers",
-                                 marker={"size": 9, "color": theme.TEXT, "line": {"width": 2, "color": "#FFFFFF"}},
+                                 marker={"size": 9, "color": theme.TEXT, "line": {"width": 2, "color": theme.PAPER}},
                                  showlegend=False),
                       row=r, col=c)
         fig.update_xaxes(title_text="T (°C)", row=r, col=c)
@@ -56,7 +56,7 @@ def phase_stack(phases: list[dict], unknown_split: bool) -> go.Figure:
             x=(x0 + x1) / 2, y=y + h / 2,
             text=(f"<b>{ph['label']}</b><br>"
                   f"{ph['vol'] * 100:.1f} vol% · ρ ≈ {ph['rho']:.0f} kg/m³"),
-            showarrow=False, font={"size": 12, "color": "#2A2E33"},
+            showarrow=False, font={"size": 12, "color": theme.TEXT},
             bgcolor="rgba(255,255,255,0.75)")
         y += h
     # Vessel outline (open top)
@@ -64,7 +64,7 @@ def phase_stack(phases: list[dict], unknown_split: bool) -> go.Figure:
         fig.add_shape(type="line", x0=x0_, x1=x1_, y0=y0_, y1=y1_,
                       line={"color": theme.SLATE, "width": 3})
     fig.add_shape(type="line", x0=x0, x1=x1, y0=liquid_top, y1=liquid_top,
-                  line={"color": theme.SLATE, "width": 1, "dash": "dot"})
+                  line={"color": theme.SLATE, "width": theme.LINE_WIDTH, "dash": "dot"})
 
     n_ph = len(phases)
     title = ("Single-phase blend (settled)" if n_ph == 1

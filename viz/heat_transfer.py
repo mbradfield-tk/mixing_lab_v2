@@ -21,7 +21,7 @@ def sweep_colorscale(theme_name: str) -> list[list[float | str]]:
 
 
 def _ref_line(label: str, color: str = theme.REFERENCE) -> dict:
-    return {"line_dash": "dot", "line_color": color, "line_width": 1.2, "annotation_text": label,
+    return {"line_dash": "dot", "line_color": color, "line_width": theme.LINE_WIDTH, "annotation_text": label,
             "annotation_font": {"size": 11, "color": color}}
 
 
@@ -30,9 +30,9 @@ def reaction_profile(t, T, conversion_pct, t_label: str, t_jacket: float,
     """Batch temperature (left axis) and conversion (right axis) vs time."""
     fig = make_subplots(specs=[[{"secondary_y": True}]])
     fig.add_trace(go.Scatter(x=t, y=T, mode="lines", name="Batch temperature",
-                             line={"color": theme.PRIMARY, "width": 2}), secondary_y=False)
+                             line={"color": theme.PRIMARY, "width": theme.LINE_WIDTH}), secondary_y=False)
     fig.add_trace(go.Scatter(x=t, y=conversion_pct, mode="lines", name="Conversion",
-                             line={"color": theme.SLATE, "width": 2, "dash": "dash"}), secondary_y=True)
+                             line={"color": theme.SLATE, "width": theme.LINE_WIDTH, "dash": "dash"}), secondary_y=True)
     fig.add_hline(y=t_jacket, **_ref_line(f"Coolant {t_jacket:.1f} °C", theme.BLUE))
     if np.isfinite(T_adiabatic):
         fig.add_hline(y=T_adiabatic, **_ref_line(f"Adiabatic {T_adiabatic:.1f} °C"))
@@ -47,12 +47,12 @@ def batch_temperature(t_const, T_const, t_var, T_var, Tj_out, t_label: str,
                       t_target: float, t_jacket: float) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=t_const, y=T_const, mode="lines", name="Batch (const jacket)",
-                             line={"color": theme.PRIMARY, "width": 2}))
+                             line={"color": theme.PRIMARY, "width": theme.LINE_WIDTH}))
     fig.add_trace(go.Scatter(x=t_var, y=T_var, mode="lines", name="Batch (variable jacket)",
-                             line={"color": theme.SLATE, "width": 2}))
+                             line={"color": theme.SLATE, "width": theme.LINE_WIDTH}))
     fig.add_trace(go.Scatter(x=t_var, y=Tj_out, mode="lines", name="Jacket outlet",
-                             line={"color": theme.BLUE, "width": 1.6, "dash": "dash"}))
-    fig.add_hline(y=t_target, **_ref_line(f"Target {t_target:.1f} °C", theme.GREEN))
+                             line={"color": theme.BLUE, "width": theme.LINE_WIDTH, "dash": "dash"}))
+    fig.add_hline(y=t_target, **_ref_line(f"Target {t_target:.1f} °C", theme.TEAL))
     fig.add_hline(y=t_jacket, **_ref_line(f"Jacket {t_jacket:.1f} °C", theme.BLUE))
     fig.update_layout(
         title="Batch Temperature Profile",
@@ -66,9 +66,9 @@ def batch_temperature(t_const, T_const, t_var, T_var, Tj_out, t_label: str,
 def jacket_duty(t_const, q_const, t_var, q_var, t_label: str) -> go.Figure:
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=t_const, y=np.abs(q_const), mode="lines", name="|Q| const jacket",
-                             line={"color": theme.PRIMARY, "width": 2}))
+                             line={"color": theme.PRIMARY, "width": theme.LINE_WIDTH}))
     fig.add_trace(go.Scatter(x=t_var, y=np.abs(q_var), mode="lines", name="|Q| variable jacket",
-                             line={"color": theme.SLATE, "width": 2}))
+                             line={"color": theme.SLATE, "width": theme.LINE_WIDTH}))
     fig.update_layout(
         title="Jacket Heat Duty over Time",
         xaxis_title=f"Time ({t_label})",
@@ -99,7 +99,7 @@ def resistance_bars(breakdown: list[tuple[str, float, float]]) -> go.Figure:
 
 def ua_vs_speed(rpm, ua, n_rpm: float, v_l: float) -> go.Figure:
     fig = go.Figure(go.Scatter(x=rpm, y=ua, mode="lines",
-                               line={"color": theme.PRIMARY, "width": 2}, name="UA"))
+                               line={"color": theme.PRIMARY, "width": theme.LINE_WIDTH}, name="UA"))
     fig.add_vline(x=n_rpm, **_ref_line(f"{n_rpm:.0f} rpm"))
     fig.update_layout(title=f"UA vs Stir Speed (at {v_l:.3g} L)",
                       xaxis_title="Stir speed (rpm)", yaxis_title="UA (W/K)", height=360)
@@ -108,7 +108,7 @@ def ua_vs_speed(rpm, ua, n_rpm: float, v_l: float) -> go.Figure:
 
 def ua_vs_volume(volume, ua, v_l: float, n_rpm: float) -> go.Figure:
     fig = go.Figure(go.Scatter(x=volume, y=ua, mode="lines",
-                               line={"color": theme.SLATE, "width": 2}, name="UA"))
+                               line={"color": theme.SLATE, "width": theme.LINE_WIDTH}, name="UA"))
     fig.add_vline(x=v_l, **_ref_line(f"{v_l:.3g} L"))
     fig.update_layout(title=f"UA vs Volume (at {n_rpm:.0f} rpm)",
                       xaxis_title="Liquid volume (L)", yaxis_title="UA (W/K)", height=360)

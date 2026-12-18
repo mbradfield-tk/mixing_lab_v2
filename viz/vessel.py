@@ -18,7 +18,7 @@ NOT_APPLICABLE = {
 PALETTE = theme.SERIES
 # Stirred-tank flow regimes: laminar below Re = 10, turbulent above Re = 10^4.
 RE_TRANSITIONS = ((10.0, "Laminar → transitional (Re = 10)", theme.BLUE),
-                  (1e4, "Transitional → turbulent (Re = 10⁴)", theme.AMBER))
+                  (1e4, "Transitional → turbulent (Re = 10⁴)", theme.CAUTION))
 
 
 def re_regime(re_value: float) -> str:
@@ -56,7 +56,7 @@ def _grid(n: int, max_cols: int) -> tuple[int, int, list[tuple[int, int]]]:
 
 def _thresholds(fig: go.Figure, r: int, c: int) -> None:
     for thr, col_ in DA_THRESHOLDS:
-        fig.add_hline(y=thr, line={"dash": "dash", "color": col_, "width": 1.2}, row=r, col=c)
+        fig.add_hline(y=thr, line={"dash": "dash", "color": col_, "width": theme.LINE_WIDTH}, row=r, col=c)
 
 
 def assessment_envelope(n_rpm, curves_hi: dict, curves_lo: dict, v_min: float, v_max: float,
@@ -86,15 +86,15 @@ def assessment_envelope(n_rpm, curves_hi: dict, curves_lo: dict, v_min: float, v
         fig.add_trace(go.Scatter(
             x=np.concatenate([n_rpm[both], n_rpm[both][::-1]]),
             y=np.concatenate([band_hi[both], band_lo[both][::-1]]),
-            fill="toself", fillcolor="rgba(92,102,112,0.16)",
+            fill="toself", fillcolor="rgba(147,157,183,0.25)",
             line={"width": 0}, hoverinfo="skip", showlegend=False), row=r, col=c)
         fig.add_trace(go.Scatter(
-            x=n_rpm, y=y_hi, mode="lines", line={"width": 2, "color": theme.SLATE},
+            x=n_rpm, y=y_hi, mode="lines", line={"width": theme.LINE_WIDTH, "color": theme.SLATE},
             name=f"V_max = {v_max:.3g} L", legendgroup="vmax",
             showlegend=first), row=r, col=c)
         fig.add_trace(go.Scatter(
             x=n_rpm, y=y_lo, mode="lines",
-            line={"width": 2, "color": theme.SLATE, "dash": "dot"},
+            line={"width": theme.LINE_WIDTH, "color": theme.SLATE, "dash": "dot"},
             name=f"V_min = {v_min:.3g} L", legendgroup="vmin",
             showlegend=first), row=r, col=c)
         y_op = op_values.get(p, np.nan)
@@ -195,20 +195,20 @@ def comparison_envelope(curve_data: dict, reactors: list[str], params: list[str]
                 line={"width": 0}, mode="lines", legendgroup=name,
                 showlegend=False, hoverinfo="skip"), row=r, col=c)
             fig.add_trace(go.Scatter(
-                x=pct, y=y_hi, mode="lines", line={"color": color, "width": 2},
+                x=pct, y=y_hi, mode="lines", line={"color": color, "width": theme.LINE_WIDTH},
                 name=name, legendgroup=name, showlegend=first_param,
                 hoverinfo="skip"), row=r, col=c)
             fig.add_trace(go.Scatter(
                 x=pct, y=y_lo, mode="lines",
-                line={"color": color, "width": 2, "dash": "dot"},
+                line={"color": color, "width": theme.LINE_WIDTH, "dash": "dot"},
                 legendgroup=name, showlegend=False, hoverinfo="skip"), row=r, col=c)
         fig.update_xaxes(title_text="Stir speed (% of max RPM)", range=[0, 105], row=r, col=c)
         if param in log_params:
             fig.update_yaxes(type="log", row=r, col=c)
             _thresholds(fig, r, c)
         if param == "N/N_js":
-            fig.add_hline(y=1.0, line={"dash": "dash", "color": theme.LIMIT, "width": 1.2}, row=r, col=c)
+            fig.add_hline(y=1.0, line={"dash": "dash", "color": theme.LIMIT, "width": theme.LINE_WIDTH}, row=r, col=c)
         if param == "Q_gen/Q_cool (%)":
-            fig.add_hline(y=100.0, line={"dash": "dash", "color": theme.LIMIT, "width": 1.2}, row=r, col=c)
+            fig.add_hline(y=100.0, line={"dash": "dash", "color": theme.LIMIT, "width": theme.LINE_WIDTH}, row=r, col=c)
     fig.update_layout(height=max(360, rows * 340), legend={"title": {"text": "Vessel"}})
     return fig, rows

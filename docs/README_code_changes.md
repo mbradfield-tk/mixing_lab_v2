@@ -783,3 +783,13 @@ Code docstrings were corrected: the blend-time form, the ε_max / mesomixing / E
 - **Old links:** `/fluids` and `/particles` redirect to the new paths.
 - **Icon:** `images/menu/materials.png` (database icon with an "M" badge, matching the F and P icons).
 - **Tests:** `Home.test.tsx` (Home tiles match the sidebar; the Materials tiles match its sub-pages).
+
+**16ac. Reactor 3D models: one material style for every vessel.**
+
+- **Why:** the `.glb` models carry no lights (the viewer lights them all alike), so their look came from each file's own materials: seven colour schemes, tank opacity from 0.26 to 0.40, some internals fully metallic and others not, and ten models whose impeller and baffles were as see-through as the tank.
+- **What:** every part now uses one of three shared materials by role: `tank` (translucent light-grey glass), `internals` (dark-grey steel: baffles, probes, coils, pipes) and `impeller` (Takeda red, same finish as the internals). Colours and finish are set in `STYLE` in `scripts/restyle_glb.py`.
+- **Roles** come from the part name (`tank`/`vessel`, `imp…`/`stirrer`/`agitator`, anything else is internals). Parts with generic CAD names (`Cut001`, `Open CASCADE STEP translator …`) are listed per file in `ROLE_OVERRIDES`. Baffles modelled as part of the tank solid (e.g. RX-004) stay glass.
+- **Geometry** is unchanged. The two FreeCAD exports without normals (RX-043, RX-044) get generated smooth normals (edges sharper than 30° stay sharp), so they shade like the others; RX-044 grows from 6.3 to 8.3 MB.
+- **New or re-exported models:** run `python scripts/restyle_glb.py` (`--check` only lists the files that differ).
+- **Stale models in the browser:** files under `/vimages` are cached by browsers for a day, so an edited model kept showing its old version. Vessel media URLs now end in `?v=<file modification time>` (`core.media.static_url`), so a changed file is fetched again while unchanged ones stay cached.
+- **Tests:** `tests/test_restyle_glb.py` (fails when a model in `images/reactors` is not in the shared style); `test_media_url_changes_when_the_file_does` in `tests/test_api.py`.

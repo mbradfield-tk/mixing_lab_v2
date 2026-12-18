@@ -64,12 +64,18 @@ def mime_type(path: Path) -> str:
 
 
 def static_url(path: Path) -> str | None:
-    """URL of a file under ``images/``; None for files outside it."""
+    """URL of a file under ``images/``; None for files outside it.
+
+    Browsers keep these files for a day, so the URL carries the file's modification time
+    (``?v=``): an edited model or image gets a new URL and is fetched again.
+    """
+    path = Path(path).resolve()
     try:
-        rel = Path(path).resolve().relative_to(IMAGES_ROOT)
+        rel = path.relative_to(IMAGES_ROOT)
     except ValueError:
         return None
-    return f"{IMAGES_URL_PREFIX}/{quote(rel.as_posix())}"
+    url = f"{IMAGES_URL_PREFIX}/{quote(rel.as_posix())}"
+    return f"{url}?v={int(path.stat().st_mtime)}" if path.is_file() else url
 
 
 def media_caption(reactor_id: str) -> str:

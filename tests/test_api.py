@@ -691,6 +691,23 @@ def test_vessel_media_schematic_and_static_files(client):
         assert client.get(path).status_code == 404
 
 
+def test_media_url_changes_when_the_file_does(tmp_path, monkeypatch):
+    """Static files are cached for a day, so an edited model must get a new URL."""
+    import os
+
+    from core import media
+
+    monkeypatch.setattr(media, "IMAGES_ROOT", tmp_path.resolve())
+    model = tmp_path.resolve() / "reactors" / "RX-900_3d.glb"
+    model.parent.mkdir()
+    model.write_bytes(b"glTF")
+    os.utime(model, (1_000, 1_000))
+    before = media.static_url(model)
+    os.utime(model, (2_000, 2_000))
+    after = media.static_url(model)
+    assert before == "/vimages/reactors/RX-900_3d.glb?v=1000" and after.endswith("?v=2000")
+
+
 def test_reference_endpoints(client):
     eq = client.get(f"{V1}/equations").json()
     entries = [e for sec in eq["sections"] for e in sec["entries"]]
